@@ -21,7 +21,7 @@ const Give = () => (
             <Globe size={28} className="text-accent mb-8" aria-hidden="true" />
             <h3 className="font-display text-3xl mb-4">Online Giving</h3>
             <p className="text-primary-foreground/80 leading-relaxed mb-8">Give anytime from anywhere.</p>
-            <a href="https://www.zeffy.com/en-US/fundraising/donate-to-make-a-difference-10788" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-3 bg-background text-primary rounded px-6 py-4 text-sm font-medium mt-auto focus-visible:outline-accent">
+            <a href="https://www.zeffy.com/en-US/fundraising/donate-to-make-a-difference-10788" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-3 bg-background text-primary rounded px-6 py-4 text-sm font-medium mt-auto focus-visible:outline-primary-foreground">
               Give Online <ArrowUpRight size={18} aria-hidden="true" />
             </a>
             <p className="text-xs text-primary-foreground/70 mt-4">Opens Zeffy in a new tab.</p>
