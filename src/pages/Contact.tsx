@@ -33,11 +33,15 @@ const Contact = () => {
   const [status, setStatus] = useState<"idle" | "invalid" | "sending" | "failed" | "sent" | "reset">("idle");
   const [errors, setErrors] = useState<Partial<Record<keyof ContactInput, string>>>({});
   const form = useRef<HTMLFormElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
   const confirmation = useRef<HTMLHeadingElement>(null);
   const sending = status === "sending";
 
   useLayoutEffect(() => {
     if (status === "invalid") form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    if (status === "failed" && actions.current?.contains(document.activeElement)) {
+      actions.current.scrollIntoView({ block: "nearest", behavior: "instant" });
+    }
     if (status === "sent") confirmation.current?.focus();
     if (status === "reset") form.current?.querySelector<HTMLInputElement>("#firstName")?.focus();
   }, [status, errors]);
@@ -80,8 +84,8 @@ const Contact = () => {
             <p className="eyebrow mb-4">Get in Touch</p>
             <h2 className="section-heading mb-8">Reach Out <em>Anytime.</em></h2>
             <div className="space-y-7">
-              <div className="flex gap-4"><Phone className="text-secondary shrink-0" size={22} /><div><h3 className="font-display text-2xl mb-1">Phone</h3><a href="tel:+16625075202" className="text-muted-foreground">662-507-5202</a></div></div>
-              <div className="flex gap-4"><Mail className="text-secondary shrink-0" size={22} /><div><h3 className="font-display text-2xl mb-1">Email</h3><a href="mailto:info@kqdm.org" className="text-muted-foreground break-all">info@kqdm.org</a></div></div>
+              <div className="flex gap-4"><Phone className="text-secondary shrink-0" size={22} /><div><h3 className="font-display text-2xl mb-1">Phone</h3><a href="tel:+16625075202" className="inline-block min-h-6 text-muted-foreground">662-507-5202</a></div></div>
+              <div className="flex gap-4"><Mail className="text-secondary shrink-0" size={22} /><div><h3 className="font-display text-2xl mb-1">Email</h3><a href="mailto:info@kqdm.org" className="inline-block min-h-6 text-muted-foreground break-all">info@kqdm.org</a></div></div>
               <div className="flex gap-4"><MapPin className="text-secondary shrink-0" size={22} /><div><h3 className="font-display text-2xl mb-1">Find Us</h3><a href="https://maps.app.goo.gl/YdW7376kgwBUG5Bm9" target="_blank" rel="noopener noreferrer" className="text-muted-foreground">3806 Park Valley Ct<br />Arlington, Texas 76017</a></div></div>
             </div>
             <div className="border-t border-border mt-10 pt-7">
@@ -137,10 +141,12 @@ const Contact = () => {
                 </div>
                 <div hidden><label htmlFor="website">Leave this empty</label><input id="website" name="trap" tabIndex={-1} autoComplete="off" maxLength={200} readOnly={sending} /></div>
                 <span role="status" className="sr-only">{sending ? "Sending your message…" : status === "invalid" ? "Please correct the errors in the form." : ""}</span>
-                {status === "failed" && <p role="alert" className="text-destructive text-sm">We couldn’t confirm your message was received. Please try again or contact us by phone or email.</p>}
-                <button type="submit" aria-disabled={sending} className="button-primary aria-disabled:cursor-wait">
-                  {sending ? "Sending…" : "Send message"}<ArrowUpRight size={18} aria-hidden="true" />
-                </button>
+                <div ref={actions} className="space-y-6 scroll-my-3">
+                  {status === "failed" && <p role="alert" className="text-destructive text-sm">We couldn’t confirm your message was received. Please try again or contact us by phone or email.</p>}
+                  <button type="submit" aria-disabled={sending} className="button-primary aria-disabled:cursor-wait">
+                    {sending ? "Sending…" : "Send message"}<ArrowUpRight size={18} aria-hidden="true" />
+                  </button>
+                </div>
               </form>
             )}
           </div>

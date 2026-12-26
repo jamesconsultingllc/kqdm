@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Contact from "./Contact";
 
 function renderContact() {
@@ -27,6 +27,14 @@ function fillContact() {
   fireEvent.change(form.message, { target: { value: " Service times? " } });
   return form;
 }
+
+const scrollIntoView = vi.fn<HTMLElement["scrollIntoView"]>();
+
+beforeEach(() => {
+  const original = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = scrollIntoView.mockClear();
+  return () => { HTMLElement.prototype.scrollIntoView = original; };
+});
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -88,6 +96,17 @@ describe("Contact", () => {
     expect(screen.getByRole("checkbox", { name: "Giving" })).not.toBeChecked();
   });
 
+  it("does not scroll or move focus if the visitor leaves the submit button while sending", async () => {
+    const { post, message, submit } = fillContact();
+    post.mockResolvedValueOnce(Response.json({ ok: false }, { status: 503 }));
+    submit.focus();
+    fireEvent.click(submit);
+    message.focus();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(message).toHaveFocus();
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["network failure", () => Promise.reject(new Error("private detail"))],
     ["unexpected status", async () => Response.json({ ok: true }, { status: 202 })],
@@ -114,6 +133,9 @@ describe("Contact", () => {
     expect(message).toHaveValue(" Service times? ");
     expect(message).not.toHaveAttribute("readonly");
     expect(submit).toHaveFocus();
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView.mock.contexts[0]).toContainElement(alert);
+    expect(scrollIntoView.mock.contexts[0]).toContainElement(submit);
     fireEvent.click(submit);
     expect(await screen.findByRole("heading", { name: /Thank you/ })).toHaveFocus();
     expect(post).toHaveBeenCalledTimes(2);

@@ -57,7 +57,7 @@ const Navbar = () => {
               key={link.label}
               to={link.href}
               end={link.href === "/"}
-              className={({ isActive }) => `nav-link ${isActive ? "font-semibold text-primary" : ""}`}
+              className={({ isActive }) => `nav-link flex min-h-6 items-center ${isActive ? "font-semibold text-primary" : ""}`}
             >
               {link.label}
             </NavLink>
