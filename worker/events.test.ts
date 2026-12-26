@@ -100,6 +100,7 @@ describe("GET /api/events", () => {
 
     const paths = fetcher.mock.calls.map(([url]) => new URL(url).pathname);
     expect(paths).toEqual(["/api/v1/events", "/api/v1/events/7/occurrences"]);
+    for (const [, options] of fetcher.mock.calls) expect(options.redirect).toBe("error");
     const [listUrl, init] = fetcher.mock.calls[0];
     const params = new URL(listUrl).searchParams;
     expect([params.get("from"), params.get("to")]).toEqual(["2026-12-27", "2027-06-27"]);

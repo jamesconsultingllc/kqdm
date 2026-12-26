@@ -258,6 +258,7 @@ async function getJson<T>(fetcher: Fetcher, apiKey: string, path: string, params
   for (const [name, value] of Object.entries(params)) url.searchParams.set(name, String(value));
   const response = await fetcher(url.toString(), {
     headers: { apikey: apiKey, Accept: "application/json" },
+    redirect: "error",
     signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
   });
   if (!response.ok) throw new UpstreamError(response.status);
