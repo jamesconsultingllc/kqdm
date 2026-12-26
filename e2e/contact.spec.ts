@@ -1,0 +1,135 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+async function checkAccessibility(page: Page) {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(violations.flatMap(({ id, nodes }) =>
+    nodes.map(({ target, failureSummary }) => ({ id, target, failureSummary })))).toEqual([]);
+}
+
+test.use({ reducedMotion: "reduce" });
+
+test("keyboard users can correct, retry and reset a contact message", async ({ page }) => {
+  let attempts = 0;
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/contact", async (route) => {
+    if (++attempts === 1) {
+      await pending;
+      await route.fulfill({ status: 503, json: { error: "Unavailable" } });
+    } else {
+      await route.fulfill({ json: { ok: true } });
+    }
+  });
+  await page.goto("/contact");
+  const first = page.getByLabel("First name", { exact: false });
+  const submit = page.getByRole("button", { name: "Send message" });
+  await submit.press("Enter");
+  await expect(first).toBeFocused();
+  await expect(first).toHaveAccessibleDescription("Please enter your first name.");
+  await checkAccessibility(page);
+
+  await first.fill("Ana");
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Last name", { exact: false })).toBeFocused();
+  await page.keyboard.type("Rivera");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("textbox", { name: /Email/ })).toBeFocused();
+  await page.keyboard.type("visitor@example.org");
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Phone (optional)")).toBeFocused();
+  const choices = page.getByRole("checkbox");
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press("Tab");
+    await expect(choices.nth(i)).toBeFocused();
+    if (i === 0) await page.keyboard.press("Space");
+  }
+  await page.keyboard.press("Tab");
+  const message = page.getByRole("textbox", { name: /Message/ });
+  await expect(message).toBeFocused();
+  await page.keyboard.type("When is the next service?");
+  await page.keyboard.press("Tab");
+  await expect(submit).toBeFocused();
+  await page.keyboard.press("Enter");
+  try {
+    await expect(page.getByRole("status").filter({ hasText: "Sending your message" })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: /Sending/ })).toBeFocused();
+    await checkAccessibility(page);
+  } finally {
+    release();
+  }
+  await expect(page.getByRole("alert")).toContainText("Please try again");
+  await expect(submit).toBeFocused();
+  await expect(choices.first()).toBeChecked();
+  await expect(message).toHaveValue("When is the next service?");
+  await checkAccessibility(page);
+
+  await page.keyboard.press("Enter");
+  const confirmation = page.getByRole("heading", { name: /Thank you/ });
+  await expect(confirmation).toBeFocused();
+  await expect(confirmation).toHaveAccessibleDescription(/Your message has been sent/);
+  await checkAccessibility(page);
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Send another message" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(first).toBeFocused();
+  await expect(first).toHaveValue("");
+  await expect(message).toHaveValue("");
+  expect(attempts).toBe(2);
+});
+
+test("the mobile menu keeps its last link reachable and uncovers the next focused contact link", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 350 });
+  await page.goto("/contact");
+  const nav = page.getByRole("navigation");
+  const toggle = nav.getByRole("button");
+  await toggle.press("Enter");
+  await nav.getByRole("link", { name: "Home" }).press("Escape");
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("Enter");
+  await nav.getByRole("link", { name: "Contact Us" }).press("Tab");
+  const give = nav.getByRole("link", { name: "Give", exact: true });
+  await expect(give).toBeFocused();
+  await expect(give).toBeInViewport();
+
+  await page.keyboard.press("Tab");
+  const phone = page.locator('main a[href^="tel:"]');
+  await expect(phone).toBeFocused();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect.poll(() => phone.evaluate((link) => {
+    const { x, y, width, height } = link.getBoundingClientRect();
+    return link.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  })).toBe(true);
+});
+
+test("the contact form reflows at 320 CSS pixels", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/contact");
+  await expect(page.getByRole("button", { name: "Send message" })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await checkAccessibility(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test("Give Online and the footer links use light keyboard outlines on dark backgrounds", async ({ page }) => {
+  await page.goto("/give");
+  const link = page.getByRole("link", { name: "Give Online" });
+  await page.getByRole("navigation").getByRole("link", { name: "Give", exact: true }).press("Tab");
+  await expect(link).toBeFocused();
+  await expect(link).toHaveCSS("outline-style", "solid");
+  const card = page.getByRole("article").filter({ has: link });
+  await expect(link).toHaveCSS("outline-color", await card.evaluate((node) => getComputedStyle(node).color));
+  await checkAccessibility(page);
+
+  await page.keyboard.press("Tab");
+  const footer = page.getByRole("contentinfo");
+  const firstLink = footer.getByRole("link").first();
+  await expect(firstLink).toBeFocused();
+  await expect(firstLink).toHaveCSS("outline-color", await footer.evaluate((node) => getComputedStyle(node).color));
+  for (const target of await footer.getByRole("link").all()) {
+    expect(await target.evaluate((node) => node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(24);
+  }
+});
