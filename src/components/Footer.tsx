@@ -27,7 +27,7 @@ const Footer = () => {
 
           <div>
             <h4 className="font-display text-lg font-bold text-accent mb-4">Quick Links</h4>
-            <ul className="font-body text-primary-foreground/60 text-sm space-y-2">
+            <ul className="font-body text-primary-foreground/60 text-sm space-y-1 [&_a]:flex [&_a]:w-fit [&_a]:min-h-6 [&_a]:items-center [&_a:focus-visible]:outline-primary-foreground [&_a:focus-visible]:outline-offset-2">
               <li><Link to="/about" className="hover:text-accent transition-colors">About Us</Link></li>
               <li><Link to="/about#values" className="hover:text-accent transition-colors">Core Values</Link></li>
               <li><Link to="/statement-of-faith" className="hover:text-accent transition-colors">Statement of Faith</Link></li>
