@@ -14,7 +14,7 @@ const GiveSection = () => {
           Giving online is safe and easy. Thank you for your generosity in supporting the work of the Kingdom!
         </p>
         <a
-          href="https://kings-and-queens-deliverance-ministries-799.thechurchco.site/give"
+          href="https://www.zeffy.com/en-US/fundraising/donate-to-make-a-difference-10788"
           target="_blank"
           rel="noopener noreferrer"
           className="button-primary"
