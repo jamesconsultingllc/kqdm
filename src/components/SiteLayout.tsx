@@ -9,6 +9,7 @@ const legacySections: Record<string, string> = {
   "#services": "/services#services",
   "#ministries": "/services#ministries",
   "#events": "/events#events",
+  "#give": "/give",
 };
 
 const SiteLayout = () => {

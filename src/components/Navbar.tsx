@@ -45,14 +45,12 @@ const Navbar = () => {
               {link.label}
             </NavLink>
           ))}
-          <a
-            href="https://www.zeffy.com/en-US/fundraising/donate-to-make-a-difference-10788"
-            target="_blank"
-            rel="noopener noreferrer"
+          <NavLink
+            to="/give"
             className="button-primary button-small"
           >
             Give
-          </a>
+          </NavLink>
         </div>
 
         {/* Mobile toggle */}
@@ -81,15 +79,13 @@ const Navbar = () => {
               {link.label}
             </NavLink>
           ))}
-          <a
-            href="https://www.zeffy.com/en-US/fundraising/donate-to-make-a-difference-10788"
-            target="_blank"
-            rel="noopener noreferrer"
+          <NavLink
+            to="/give"
             onClick={() => setMobileOpen(false)}
             className="button-primary justify-center"
           >
             Give
-          </a>
+          </NavLink>
         </div>
       )}
     </nav>

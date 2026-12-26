@@ -34,7 +34,7 @@ const Footer = () => {
               <li><Link to="/services#ministries" className="hover:text-accent transition-colors">Ministries</Link></li>
               <li><Link to="/events" className="hover:text-accent transition-colors">Events</Link></li>
               <li><Link to="/contact" className="hover:text-accent transition-colors">Contact Us</Link></li>
-              <li><a href="https://www.zeffy.com/en-US/fundraising/donate-to-make-a-difference-10788" target="_blank" rel="noopener noreferrer" className="hover:text-accent transition-colors">Give Online</a></li>
+              <li><Link to="/give" className="hover:text-accent transition-colors">Give</Link></li>
             </ul>
           </div>
         </div>
