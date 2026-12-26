@@ -1,6 +1,14 @@
 # Project architecture
+
 - Keep public website pages under one React Router layout with shared navigation and footer, so page links and branding stay consistent.
-- Process contact messages in a Lovable Cloud edge function with validation, private storage, and owner notifications; never expose submissions to anonymous readers.
+- The browser calls only same-origin `/api/contact` and `/api/events`. Never ship provider SDKs, keys or private endpoints in the client.
+- Validate contact input at the Worker and validate identity again in the private `submit-contact` edge function. Only first name, last name, email and optional phone go to ChMeetings. Match normalized email exactly, create only after a complete lookup and never edit an existing profile.
+- Send messages and interests only to `info@kqdm.org` via Cloudflare Email Sending. Never store or log submissions or put them in a profile. Require email acceptance before confirming success to a visitor. Use synthetic profiles and mocked delivery for tests.
+- D1 caches public Events only. Keep the Events credential separate from the private function's People credential. Preserve applied migrations.
+
+## Development
+
+Use npm and the committed lockfile. Run `npm run typecheck` to regenerate Worker types, `npm test` for site and Worker tests, and `npm run test:e2e` for the browser and accessibility checks. See [development and deployment instructions](README.md).
 
 ## Event images
 

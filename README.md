@@ -1,54 +1,65 @@
-# KQDM
+# Kings & Queens Deliverance Ministries
 
-https://kings-and-queens-deliverance-ministries-799.thechurchco.site/ This is my current website, I want to make a more polished one with the same content
+The KQDM website helps people find a church family and support its ministry. The giving metric is monthly donations completed on the church's Zeffy giving page from the site.
 
-This project was built with [Lovable](https://lovable.dev).
-
-## Build with Lovable
-
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/bdded172-ce0b-4d08-b76a-1b12e4a7ab0c).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+React Router shares one navigation and footer across public pages. Vite builds the site, and the Cloudflare Worker serves `dist/` and the two same-origin API routes.
 
 ## Development
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+Use Node.js 22.22.2+ or 24.15+ and npm. From a fresh checkout:
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
+npm ci
+npm run typecheck
 npm run dev
 ```
 
-Node.js 22.22.2+ or 24.15+ is required (Vite 8, Vitest 5, jsdom and Wrangler need it).
+`npm run dev` starts Vite only. For the site and API together, apply [the local Events setup](#events) and run `npm run dev:all`. Vite serves [the local website](http://localhost:8080) and forwards `/api/*` to Wrangler on port 8787. To try the production build with its response headers, run `npm run build` followed by `npm run dev:api`.
 
-### Events API (ChMeetings)
-
-The Events page reads `/api/events`, which the Cloudflare Worker in `worker/` serves. The Worker calls ChMeetings with the `CHMEETINGS_API_KEY` secret and returns only events marked **public**, for the next six months. Weekly repeating events (regular services) are left off; other repeating events show their next date. It keeps a shared copy in D1 for 15 minutes and serves the last good copy if ChMeetings fails. `npm run dev` runs Vite only, so `/api/events` doesn't work there.
-
-To run the site and the API together:
-
-1. Put the key in `.env.local`, which git ignores: `CHMEETINGS_API_KEY=<your key>`. Never put it in `.env` (committed) or give it a `VITE_` prefix (that would publish it in the site's JavaScript).
-2. First time only, create the local database tables: `npx wrangler d1 migrations apply kqdm --local`.
-3. Run `npm run dev:all` and open http://localhost:8080. Vite serves the site with hot reload, and forwards `/api/*` to the Worker on port 8787.
-
-If Wrangler fails with `OTEL_EXPORTER_OTLP_PROTOCOL=grpc`, your terminal has OpenTelemetry settings that Wrangler's runtime rejects. Clear them for that session with `Get-ChildItem Env:OTEL_* | Remove-Item` (PowerShell).
-
-For a full event image without navy bars, use a 16:9 landscape JPG, ideally 1920 × 1080 px. See the [event image prompt and cropping guide](.agents/skills/event-images/SKILL.md).
-
-## Deploy (Cloudflare Workers)
-
-The site deploys to the `kqdm` Worker as static assets, through Cloudflare Workers Builds:
-
-- `wrangler.jsonc` serves `dist/` as a single-page app and turns on preview builds for non-production branches (`npx wrangler preview`).
-- `public/_headers` sets the security headers, including the Content-Security-Policy. If `VITE_SUPABASE_URL` in `.env` changes, update the `connect-src` origin there as well, or the contact form will be blocked.
-
-To try the production build locally with the same headers:
+### Checks
 
 ```sh
+npm run lint
+npm run typecheck
+npm test
+npm run test:e2e
 npm run build
-npx wrangler dev
+npx wrangler deploy --dry-run
 ```
+
+Type checking regenerates `worker-configuration.d.ts` from `wrangler.jsonc`. Do not edit or commit it. The Workers Vitest project runs with local SQLite, synthetic bindings and no external network access. The Playwright suite uses mocked submissions and axe-core; install Chromium with `npx playwright install chromium` if it is missing. Also check keyboard navigation, visible focus, contrast, zoom and mobile reflow manually.
+
+Check the separate Deno entry point with Deno 2:
+
+```sh
+deno check --no-lock --node-modules-dir=none --config supabase/functions/submit-contact/deno.json supabase/functions/submit-contact/index.ts
+```
+
+## Contact
+
+1. The browser posts JSON to `/api/contact`. The Worker checks the live origin, limits the body to 30,000 bytes, validates the fields and discards honeypots. `ContactGate` allows five submissions per rolling minute per IP and per normalized address. The objects use keyed names and store only expiring timestamps.
+2. The Worker sends only first name, last name, email and optional phone to the authenticated `submit-contact` function on Lovable Cloud. The function validates that subset again. It searches active ChMeetings People by email and checks the results for an exact, trimmed, case-insensitive match. It never edits existing profiles. After a complete lookup with no match, it creates a profile opted out of bulk email and text messages.
+3. Cloudflare Email Sending sends the contact details, interests and message to `info@kqdm.org` from `website@notify.kqdm.org`. The visitor's address is the reply-to address. No website database, queue or ChMeetings note holds the message. The browser receives no profile data.
+
+Success means Cloudflare accepted the email, not that it reached the inbox. On failure the form keeps entries for a manual retry. Overlapping submissions for the same address share the profile operation, not the email. A retry looks up the person again. ChMeetings has no atomic create-if-absent operation; an uncertain provider response or an external write can still require reconciliation. If the church enables Join Date, ChMeetings defaults a new person's date to today and its API cannot clear it.
+
+Local and Preview origins cannot submit to live services. Use the tests for the full contact flow. Do not use real visitor data, production credentials or remote bindings in tests.
+
+## Events
+
+`GET /api/events` shows public events for the next six months. It skips weekly services and displays the next occurrence of other recurring events. D1 caches the public list for 15 minutes and supplies the last good result if ChMeetings is unavailable.
+
+For local Events development, put a dedicated read-only Events key named `CHMEETINGS_API_KEY` in the ignored `.dev.vars` file, then run `npx wrangler d1 migrations apply kqdm --local` and `npm run dev:all`. Without a key or cached result the API reports that events are unavailable. Never use a `VITE_` prefix for a secret.
+
+Use a 16:9 landscape JPG, ideally 1920 × 1080 px. See the [event image prompt and cropping guide](.agents/skills/event-images/SKILL.md).
+
+## Deployment
+
+Use the platform secret stores, not the repository, browser bundle, shell arguments or logs.
+
+1. Generate a random 32-byte token encoded as 64 hex characters. Set `CONTACT_PROCESSOR_TOKEN` in both the private function and the production Worker. Set a separate parent-church `CHMEETINGS_PEOPLE_API_KEY` with `people:write` (includes read) **only** in the private function. A ministry-only key cannot create people. Do not grant delete or master access.
+2. Deploy the private function, its shared modules and its Deno import map before enabling the Worker. Deploy the revised handler and `supabase/config.toml` together: the handler requires its own bearer token before reading input instead of accepting a browser JWT. Never disable gateway verification on the old handler.
+3. Set the Worker's Events-only `CHMEETINGS_API_KEY`. Apply the Events cache migration to the intended production and Preview D1 databases separately. Do not rewrite applied contact migrations or expose historical submissions. The current contact flow does not use those tables.
+4. Verify the `notify.kqdm.org` sending domain, ministry inbox and restricted `EMAIL` binding. The `kqdm` Worker uses SQLite-backed `ContactGate` objects. `public/_headers` restricts browser API calls to the same origin.
+
+Workers Builds serves the site as a single-page app. Non-production branches use `wrangler preview` with a separate D1 cache. Treat Preview URLs as public unless access controls are configured. Never give Previews the contact token, People key or a mail binding. Use a separate read-only Events key if a Preview needs event data.

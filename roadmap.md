@@ -9,10 +9,12 @@
 - [x] Check every page, navigation link, and mobile menu.
 
 # Contact page
-- [x] Create a contact form with private message storage and owner emails.
-- [x] Match Name, Email, optional Phone, Message, and the six required Interested In checkbox choices.
+- [x] Send private messages and interests to the ministry inbox via Cloudflare, without a separate message database.
+- [x] Collect first and last name, email, optional phone, a message and at least one of six interests.
+- [x] Look up ChMeetings People by exact normalized email and create missing profiles without updating existing ones.
 - [x] Make Contact Us a menu link and Give the prominent top button.
-- [x] Check validation, submission storage, email delivery, and phone layout.
+- [x] Check validation, profile matching, email failures, retry and phone layout with simulated services.
+- [ ] Verify production credentials and delivery with an approved test contact.
 
 # Statement of Faith
 - [x] Add the complete Statement of Faith from kqdm.org, with links from About & Values and the footer.
