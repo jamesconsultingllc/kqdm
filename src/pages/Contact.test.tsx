@@ -61,6 +61,7 @@ describe("Contact", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Giving" }));
     let complete: (response: Response) => void;
     post.mockReturnValue(new Promise((resolve) => { complete = resolve; }));
+    submit.focus();
     fireEvent.click(submit);
     fireEvent.click(submit);
     expect(post).toHaveBeenCalledTimes(1);
@@ -76,6 +77,7 @@ describe("Contact", () => {
     for (const field of [first, last, email, phone, message]) expect(field).toHaveAttribute("readonly");
     expect(interest).toBeDisabled();
     expect(submit).toHaveAttribute("aria-disabled", "true");
+    expect(submit).toHaveFocus();
     complete(Response.json({ ok: true }));
     expect(await screen.findByRole("heading", { name: /Thank you/ })).toHaveFocus();
     fireEvent.click(screen.getByRole("button", { name: "Send another message" }));
@@ -96,6 +98,7 @@ describe("Contact", () => {
     const { post, first, last, email, phone, interest, message, submit } = fillContact();
     fireEvent.change(phone, { target: { value: "+1 555 0100" } });
     post.mockImplementationOnce(response).mockResolvedValueOnce(Response.json({ ok: true }));
+    submit.focus();
     fireEvent.click(submit);
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/Please try again/);
@@ -108,6 +111,7 @@ describe("Contact", () => {
     expect(interest).toBeChecked();
     expect(message).toHaveValue(" Service times? ");
     expect(message).not.toHaveAttribute("readonly");
+    expect(submit).toHaveFocus();
     fireEvent.click(submit);
     expect(await screen.findByRole("heading", { name: /Thank you/ })).toHaveFocus();
     expect(post).toHaveBeenCalledTimes(2);

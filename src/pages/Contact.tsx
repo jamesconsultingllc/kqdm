@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type SubmitEvent } from "react";
+import { useLayoutEffect, useRef, useState, type SubmitEvent } from "react";
 import { Mail, Phone, MapPin, ArrowUpRight, CheckCircle2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -36,7 +36,7 @@ const Contact = () => {
   const confirmation = useRef<HTMLHeadingElement>(null);
   const sending = status === "sending";
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (status === "invalid") form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
     if (status === "sent") confirmation.current?.focus();
     if (status === "reset") form.current?.querySelector<HTMLInputElement>("#firstName")?.focus();
