@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, type MouseEvent } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { Menu, X } from "lucide-react";
 import iconUrl from "@/assets/kqdm-icon.svg";
@@ -12,10 +12,17 @@ const navLinks = [
   { label: "Contact Us", href: "/contact" },
 ];
 
-const Navbar = () => {
+const Navbar = ({ onMobileKeyboardNavigate }: { onMobileKeyboardNavigate: (path: string) => void }) => {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
+
+  const activateMobileLink = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.detail === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      onMobileKeyboardNavigate(event.currentTarget.pathname);
+    }
+    setMobileOpen(false);
+  };
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 40);
@@ -91,7 +98,7 @@ const Navbar = () => {
               key={link.label}
               to={link.href}
               end={link.href === "/"}
-              onClick={() => setMobileOpen(false)}
+              onClick={activateMobileLink}
               className="block nav-link py-1"
             >
               {link.label}
@@ -99,7 +106,7 @@ const Navbar = () => {
           ))}
           <NavLink
             to="/give"
-            onClick={() => setMobileOpen(false)}
+            onClick={activateMobileLink}
             className="button-primary justify-center"
           >
             Give

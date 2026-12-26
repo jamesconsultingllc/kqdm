@@ -8,7 +8,7 @@ const HeroSection = () => {
       <div className="page-shell hero-grid">
         <div className="hero-copy">
           <p className="eyebrow"><span className="eyebrow-line" /> Welcome to our family</p>
-          <h1>Kings <span className="hero-amp">&</span> Queens<span className="hero-title-sub">Deliverance Ministries</span></h1>
+          <h1 tabIndex={-1} className="scroll-my-2">Kings <span className="hero-amp">&</span> Queens<span className="hero-title-sub">Deliverance Ministries</span></h1>
           <p className="hero-tagline">Where the captives<br />are set <em>free.</em></p>
           <p className="hero-description">Welcome, we greet you in the name of our Lord and Savior Jesus Christ.</p>
           <div className="flex flex-wrap gap-4 items-center">
