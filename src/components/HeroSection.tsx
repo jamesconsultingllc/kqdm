@@ -17,7 +17,7 @@ const HeroSection = () => {
           <a href="#about" className="hero-discover"><span><ArrowDown size={16} /></span> Discover our ministry</a>
         </div>
         <div className="hero-image-wrap">
-          <img src={heroBg} alt="Sunlight breaking over a peaceful mountain landscape" className="hero-image" fetchPriority="high" />
+          <img src={heroBg} alt="Sunlight breaking over a peaceful mountain landscape" className="hero-image" />
           <div className="hero-image-shade" />
           <div className="hero-image-caption"><span className="eyebrow text-primary-foreground/80">Rooted in faith. United in love.</span><p>A place to belong.<br />A life transformed.</p></div>
           <div className="hero-image-note"><span className="note-dot" /> Faith. Family. Freedom.</div>

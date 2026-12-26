@@ -20,12 +20,12 @@ const events = [
 
 const EventsSection = () => {
   return (
-    <section id="events" className="py-24 bg-navy text-primary-foreground">
-      <div className="container mx-auto px-4 max-w-6xl">
-        <div className="text-center mb-16">
-          <p className="font-display italic text-accent text-lg mb-2">Upcoming Events</p>
-          <h2 className="font-display text-4xl md:text-5xl font-bold">
-            Stay Connected & Join Us
+    <section id="events" className="section-space bg-card events-section">
+      <div className="page-shell">
+        <div className="mb-12">
+          <p className="eyebrow mb-5">Upcoming Events</p>
+          <h2 className="section-heading">
+            Stay Connected <em>& Join Us.</em>
           </h2>
         </div>
 
@@ -33,18 +33,19 @@ const EventsSection = () => {
           {events.map((event) => (
             <div
               key={event.title}
-              className="bg-navy-light/40 rounded-xl overflow-hidden border border-gold/10 hover:border-accent/30 transition-all group"
+              className="event-card group"
             >
-              <div className="overflow-hidden h-48">
+              <div className="event-image overflow-hidden">
                 <img
                   src={event.image}
                   alt={event.title}
+                  loading="lazy"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                 />
               </div>
-              <div className="p-6">
-                <h3 className="font-display text-xl font-bold mb-2">{event.title}</h3>
-                <div className="flex items-center gap-2 text-primary-foreground/60">
+              <div className="event-info">
+                <h3 className="font-display text-2xl font-medium text-foreground mb-2">{event.title}</h3>
+                <div className="flex items-center gap-2 text-muted-foreground">
                   <Calendar size={14} />
                   <span className="font-body text-sm">{event.date}</span>
                 </div>

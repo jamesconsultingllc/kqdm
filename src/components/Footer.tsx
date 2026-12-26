@@ -35,7 +35,7 @@ const Footer = () => {
           </div>
         </div>
 
-        <div className="border-t border-gold/10 pt-8 text-center">
+        <div className="border-t border-primary-foreground/15 pt-8 text-center">
           <p className="font-body text-primary-foreground/40 text-sm">
             © {new Date().getFullYear()} Kings & Queens Deliverance Ministries. All rights reserved.
           </p>

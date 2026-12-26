@@ -1,4 +1,4 @@
 # Website refresh
-- [ ] Modernize the page while retaining existing content.
-- [ ] Apply the supplied logo and matching browser icons.
-- [ ] Check desktop and mobile presentation and navigation.
+- [x] Modernize the page while retaining existing content.
+- [x] Apply the supplied logo and matching browser icons.
+- [x] Check desktop and mobile presentation and navigation.
