@@ -37,7 +37,7 @@ const Contact = () => {
             <h2 className="section-heading mb-8">Reach Out <em>Anytime.</em></h2>
             <div className="space-y-7">
               <div className="flex gap-4"><Phone className="text-secondary shrink-0" size={22} /><div><h3 className="font-display text-2xl mb-1">Phone</h3><a href="tel:+16625075202" className="text-muted-foreground">662-507-5202</a></div></div>
-              <div className="flex gap-4"><Mail className="text-secondary shrink-0" size={22} /><div><h3 className="font-display text-2xl mb-1">Email</h3><a href="mailto:faithfulc2001@gmail.com" className="text-muted-foreground break-all">faithfulc2001@gmail.com</a></div></div>
+              <div className="flex gap-4"><Mail className="text-secondary shrink-0" size={22} /><div><h3 className="font-display text-2xl mb-1">Email</h3><a href="mailto:info@kqdm.org" className="text-muted-foreground break-all">info@kqdm.org</a></div></div>
               <div className="flex gap-4"><MapPin className="text-secondary shrink-0" size={22} /><div><h3 className="font-display text-2xl mb-1">Find Us</h3><a href="https://maps.app.goo.gl/YdW7376kgwBUG5Bm9" target="_blank" rel="noopener noreferrer" className="text-muted-foreground">3806 Park Valley Ct<br />Arlington, Texas 76017</a></div></div>
             </div>
             <div className="border-t border-border mt-10 pt-7">
