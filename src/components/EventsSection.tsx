@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Calendar, MapPin, Repeat } from "lucide-react";
-import { eventDateParts, fetchPublicEvents, formatEventDate, localToday, type PublicEvent } from "@/lib/public-events";
+import { churchToday, eventDateParts, fetchPublicEvents, formatEventDate, type PublicEvent } from "@/lib/public-events";
 
 const contactLink = (
   <Link to="/contact" className="text-foreground underline underline-offset-4 hover:text-secondary">
@@ -61,7 +61,7 @@ const EventsSection = () => {
     staleTime: 5 * 60_000,
     retry: 1,
   });
-  const today = localToday();
+  const today = churchToday();
   const events = (data ?? []).filter((event) => event.endDate >= today);
 
   let status: ReactNode;

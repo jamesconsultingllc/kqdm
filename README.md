@@ -47,7 +47,7 @@ Local and Preview origins cannot submit to live services. Use the tests for the 
 
 ## Events
 
-`GET /api/events` shows public events for the next six months. It skips weekly services and displays the next occurrence of other recurring events. D1 caches the public list for 15 minutes and supplies the last good result if ChMeetings is unavailable.
+`GET /api/events` shows public events for the next six months. The API and the page use the church's local day (`America/Chicago`), even when a visitor is in a different time zone. The list skips weekly services and displays the next occurrence of other recurring events. D1 caches the public list for 15 minutes and supplies the last good result if ChMeetings is unavailable.
 
 For local Events development, put a dedicated read-only Events key named `CHMEETINGS_API_KEY` in the ignored `.dev.vars` file, then run `npx wrangler d1 migrations apply kqdm --local` and `npm run dev:all`. Without a key or cached result the API reports that events are unavailable. Never use a `VITE_` prefix for a secret.
 

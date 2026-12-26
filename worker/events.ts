@@ -1,9 +1,7 @@
-import type { PublicEvent, PublicEventsResponse } from "../src/lib/public-events";
+import { churchToday, type PublicEvent, type PublicEventsResponse } from "../src/lib/public-events";
 import { errorResponse, jsonResponse } from "./http";
 
 const API_BASE = "https://api.chmeetings.com/api/v1";
-// The church is in Arlington, Texas; ChMeetings dates and times are in church-local time.
-const CHURCH_TIME_ZONE = "America/Chicago";
 const WINDOW_MONTHS = 6;
 const PAGE_SIZE = 100;
 const MAX_PAGES = 5;
@@ -96,12 +94,6 @@ function validTime(value: unknown): string | null {
 function shiftDate(date: string, { days = 0, months = 0 }: { days?: number; months?: number }): string {
   const [year, month, day] = date.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1 + months, day + days)).toISOString().slice(0, 10);
-}
-
-export function churchToday(now: Date): string {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: CHURCH_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
-  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
-  return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
 function toInteger(value: unknown): number | null {

@@ -36,6 +36,9 @@ function toUtcDate(date: string, time = "00:00"): Date {
 const dateFormat = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 const timeFormat = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
 const monthFormat = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" });
+const churchDayFormat = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit",
+});
 
 export function formatEventDate(event: PublicEvent): string {
   const days = event.endDate !== event.date
@@ -52,8 +55,9 @@ export function eventDateParts(date: string): { month: string; day: string } {
   return { month: monthFormat.format(value), day: String(value.getUTCDate()) };
 }
 
-// YYYY-MM-DD for the visitor's current local day, used to hide events that have already ended.
-export function localToday(now = new Date()): string {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+// Filter both the upstream query and cached events by the same calendar day in Arlington.
+export function churchToday(now = new Date()): string {
+  const parts = churchDayFormat.formatToParts(now);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
 }

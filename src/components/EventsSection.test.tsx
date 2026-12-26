@@ -28,10 +28,15 @@ const event = {
   imageUrl: null,
 };
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe("EventsSection", () => {
   it("lists upcoming events in church-local time and hides ones that have ended", async () => {
+    // Midnight UTC is still Sunday evening in Arlington, during Revival Night.
+    vi.setSystemTime(new Date("2099-05-04T00:00:00Z"));
     const past = { ...event, id: "1", title: "Last Year's Picnic", date: "2000-01-01", endDate: "2000-01-01" };
     renderWithResponse(() => Response.json({ events: [past, event], updatedAt: "now" }));
 
