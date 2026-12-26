@@ -1,6 +1,3 @@
-import { Link } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
-
 const statements = [
   "We believe that the Bible, consisting of the Old and New Testaments, is the inspired, infallible, and authoritative Word of God. It is our final authority for faith, doctrine, and daily living. Through Scripture, God reveals His character, His promises, and His plan for humanity.",
   "We believe there is one true and living God, Creator of all things, eternally existing in three persons: God the Father, Jesus Christ the Son, and the Holy Spirit. These three are co-equal, co-eternal, and unified as one God.",
@@ -14,7 +11,6 @@ const statements = [
 const StatementOfFaith = () => (
   <>
     <header className="page-shell pt-12 pb-12">
-      <Link to="/about" className="button-text mb-8"><ArrowLeft size={16} /> About & Values</Link>
       <p className="eyebrow mb-4">What we believe</p>
       <h1 className="section-heading">Statement <em>of Faith.</em></h1>
     </header>

@@ -6,6 +6,7 @@ import icon from "@/assets/kqdm-icon.svg.asset.json";
 const navLinks = [
   { label: "Home", href: "/" },
   { label: "About & Values", href: "/about" },
+  { label: "Statement of Faith", href: "/statement-of-faith" },
   { label: "Services & Ministries", href: "/services" },
   { label: "Events", href: "/events" },
   { label: "Contact Us", href: "/contact" },
@@ -33,7 +34,7 @@ const Navbar = () => {
         </Link>
 
         {/* Desktop */}
-        <div className="hidden lg:flex items-center gap-6">
+        <div className="hidden xl:flex items-center gap-4">
           {navLinks.map((link) => (
             <NavLink
               key={link.label}
@@ -57,7 +58,7 @@ const Navbar = () => {
         {/* Mobile toggle */}
         <button
           onClick={() => setMobileOpen(!mobileOpen)}
-          className="lg:hidden text-primary p-2"
+          className="xl:hidden text-primary p-2"
           aria-label={mobileOpen ? "Close menu" : "Open menu"}
           aria-expanded={mobileOpen}
           aria-controls="mobile-navigation"
@@ -68,7 +69,7 @@ const Navbar = () => {
 
       {/* Mobile menu */}
       {mobileOpen && (
-        <div id="mobile-navigation" className="lg:hidden bg-background border-t border-border px-6 py-6 space-y-4">
+        <div id="mobile-navigation" className="xl:hidden bg-background border-t border-border px-6 py-6 space-y-4">
           {navLinks.map((link) => (
             <NavLink
               key={link.label}
