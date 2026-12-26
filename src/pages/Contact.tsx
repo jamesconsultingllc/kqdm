@@ -96,8 +96,8 @@ const Contact = () => {
             {status === "sent" ? (
               <div className="border border-border rounded p-6">
                 <CheckCircle2 className="text-secondary mb-4" size={28} aria-hidden="true" />
-                <h3 ref={confirmation} tabIndex={-1} className="font-display text-3xl mb-3">Thank you for reaching out.</h3>
-                <p className="text-muted-foreground">Your message has been sent to Kings & Queens Deliverance Ministries.</p>
+                <h3 ref={confirmation} tabIndex={-1} aria-describedby="contact-confirmation-description" className="font-display text-3xl mb-3">Thank you for reaching out.</h3>
+                <p id="contact-confirmation-description" className="text-muted-foreground">Your message has been sent to Kings & Queens Deliverance Ministries.</p>
                 <button className="button-text mt-5" onClick={() => setStatus("reset")}>Send another message</button>
               </div>
             ) : (

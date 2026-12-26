@@ -79,7 +79,9 @@ describe("Contact", () => {
     expect(submit).toHaveAttribute("aria-disabled", "true");
     expect(submit).toHaveFocus();
     complete(Response.json({ ok: true }));
-    expect(await screen.findByRole("heading", { name: /Thank you/ })).toHaveFocus();
+    const confirmation = await screen.findByRole("heading", { name: /Thank you/ });
+    expect(confirmation).toHaveFocus();
+    expect(confirmation).toHaveAccessibleDescription("Your message has been sent to Kings & Queens Deliverance Ministries.");
     fireEvent.click(screen.getByRole("button", { name: "Send another message" }));
     expect(screen.getByLabelText(/First name/)).toHaveFocus();
     for (const field of screen.getAllByRole("textbox")) expect(field).toHaveValue("");
