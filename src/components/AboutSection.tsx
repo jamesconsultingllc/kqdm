@@ -1,19 +1,23 @@
+import logo from "@/assets/kqdm-logo.svg.asset.json";
+import { ArrowUpRight } from "lucide-react";
+
 const AboutSection = () => {
   return (
-    <section id="about" className="py-24 bg-background">
-      <div className="container mx-auto px-4">
-        <div className="grid md:grid-cols-2 gap-16 items-center max-w-6xl mx-auto">
-          <div>
-            <p className="font-display italic text-secondary text-lg mb-2">Who we are</p>
-            <h2 className="font-display text-4xl md:text-5xl font-bold text-foreground mb-6 leading-tight">
-              Transforming Lives,<br />Building Believers.
-            </h2>
-            <div className="w-16 h-1 bg-accent rounded-full mb-6" />
+    <section id="about" className="section-space bg-card">
+      <div className="page-shell">
+        <div className="grid md:grid-cols-[0.8fr_1.2fr] gap-12 lg:gap-24 items-center">
+          <div className="about-brand-panel">
+            <img src={logo.url} alt="Kings & Queens Deliverance Ministries — Where the Captives Are Set Free" className="w-full max-w-sm mx-auto" loading="lazy" />
           </div>
           <div>
-            <p className="font-body text-muted-foreground leading-relaxed text-lg">
+            <p className="eyebrow mb-5">Who we are</p>
+            <h2 className="section-heading mb-6">
+              Transforming Lives,<br /><em>Building Believers.</em>
+            </h2>
+            <p className="text-muted-foreground leading-relaxed text-base md:text-lg">
               Kings & Queens Deliverance Ministries is a ministry of faithful servants, united as a family to build the Kingdom of God here on earth. We are fierce, dedicated warriors on the front line of spiritual battles, bringing lost souls to Christ. Our mission is to house the glory, embrace our community with God's standard, and lead people into life-changing encounters with the Holy Spirit.
             </p>
+            <a href="#values" className="button-text mt-7">Our mission & values <ArrowUpRight size={18} /></a>
           </div>
         </div>
       </div>

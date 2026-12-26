@@ -1,12 +1,14 @@
+import icon from "@/assets/kqdm-icon.svg.asset.json";
+
 const Footer = () => {
   return (
     <footer id="contact" className="bg-navy-dark text-primary-foreground py-16">
-      <div className="container mx-auto px-4 max-w-6xl">
+      <div className="page-shell">
         <div className="grid md:grid-cols-3 gap-12 mb-12">
           <div>
             <div className="flex items-center gap-3 mb-4">
-              <img src="/images/logo.webp" alt="KQDM Logo" className="h-12 w-12 rounded-full" />
-              <span className="font-display text-lg font-bold">KQDM</span>
+              <img src={icon.url} alt="KQDM Logo" className="h-16 w-16 bg-background rounded-full p-1" />
+              <span className="font-display text-2xl">Kings & Queens<span className="block font-body text-xs tracking-widest uppercase mt-1">Deliverance Ministries</span></span>
             </div>
             <p className="font-body text-primary-foreground/60 text-sm leading-relaxed">
               Kings & Queens Deliverance Ministries — Where the captives are set free.

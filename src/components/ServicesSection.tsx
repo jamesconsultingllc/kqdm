@@ -1,4 +1,4 @@
-import { Clock } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 
 const services = [
   { day: "Sunday", time: "9:00 AM", description: "Sunday Worship Service" },
@@ -8,26 +8,25 @@ const services = [
 
 const ServicesSection = () => {
   return (
-    <section id="services" className="py-24 bg-navy text-primary-foreground">
-      <div className="container mx-auto px-4 text-center max-w-5xl">
-        <p className="font-display italic text-accent text-lg mb-2">Join us in worship</p>
-        <h2 className="font-display text-4xl md:text-5xl font-bold mb-4">
-          Experience God's Glory
-        </h2>
-        <p className="font-body text-primary-foreground/70 max-w-2xl mx-auto mb-16 text-lg">
+    <section id="services" className="section-space services-section text-primary-foreground">
+      <div className="page-shell">
+        <div className="grid md:grid-cols-2 gap-6 md:gap-20 items-end mb-12">
+          <div><p className="eyebrow text-accent mb-5">Join us in worship</p>
+          <h2 className="section-heading">Experience<br /><em>God's Glory.</em></h2></div>
+        <p className="text-primary-foreground/75 leading-relaxed max-w-lg">
           Worship with us and experience life-changing encounters with the Holy Spirit. Our services are designed for every age, from children to adults.
         </p>
-
-        <div className="grid sm:grid-cols-3 gap-6">
-          {services.map((s) => (
+        </div>
+        <div className="grid sm:grid-cols-3 gap-4">
+          {services.map((s, index) => (
             <div
               key={s.day}
-              className="bg-navy-light/50 border border-gold/20 rounded-lg p-8 hover:border-accent/50 transition-all group"
+              className="service-card"
             >
-              <Clock className="mx-auto mb-4 text-accent" size={28} />
-              <h3 className="font-display text-2xl font-bold mb-1">{s.day}</h3>
-              <p className="font-body text-accent font-semibold text-xl mb-2">{s.time}</p>
-              <p className="font-body text-primary-foreground/60 text-sm">{s.description}</p>
+              <div className="flex justify-between items-center mb-8"><span className="service-number">0{index + 1}</span><ArrowUpRight size={20} className="text-accent" /></div>
+              <h3 className="font-display text-3xl mb-2">{s.day}</h3>
+              <p className="text-accent text-2xl mb-4">{s.time}</p>
+              <p className="text-primary-foreground/65 text-sm">{s.description}</p>
             </div>
           ))}
         </div>

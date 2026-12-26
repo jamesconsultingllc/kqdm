@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Menu, X } from "lucide-react";
+import icon from "@/assets/kqdm-icon.svg.asset.json";
 
 const navLinks = [
   { label: "Home", href: "#hero" },
@@ -22,33 +23,30 @@ const Navbar = () => {
   }, []);
 
   return (
-    <nav
-      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
-        scrolled ? "bg-navy/95 backdrop-blur-md shadow-lg py-3" : "bg-transparent py-5"
-      }`}
-    >
-      <div className="container mx-auto flex items-center justify-between px-4">
-        <a href="#hero" className="flex items-center gap-3">
-          <img src="/images/logo.webp" alt="KQDM Logo" className="h-12 w-12 rounded-full" />
-          <span className="font-display text-lg font-bold text-primary-foreground hidden sm:block">
-            KQDM
+    <nav aria-label="Main navigation" className={`site-nav ${scrolled ? "is-scrolled" : ""}`}>
+      <div className="page-shell flex items-center justify-between gap-6">
+        <a href="#hero" className="brand-lockup" aria-label="Kings & Queens home">
+          <img src={icon.url} alt="" className="brand-icon" />
+          <span>
+            <span className="brand-name">Kings & Queens</span>
+            <span className="brand-subtitle">Deliverance Ministries</span>
           </span>
         </a>
 
         {/* Desktop */}
-        <div className="hidden lg:flex items-center gap-8">
+        <div className="hidden lg:flex items-center gap-6">
           {navLinks.map((link) => (
             <a
               key={link.label}
               href={link.href}
-              className="font-body text-sm font-medium text-primary-foreground/80 hover:text-accent transition-colors"
+              className="nav-link"
             >
               {link.label}
             </a>
           ))}
           <a
             href="#contact"
-            className="font-body text-sm font-semibold px-5 py-2.5 rounded-md bg-accent text-accent-foreground hover:bg-accent/90 transition-colors"
+            className="button-primary button-small"
           >
             Contact Us
           </a>
@@ -57,7 +55,10 @@ const Navbar = () => {
         {/* Mobile toggle */}
         <button
           onClick={() => setMobileOpen(!mobileOpen)}
-          className="lg:hidden text-primary-foreground"
+          className="lg:hidden text-primary p-2"
+          aria-label={mobileOpen ? "Close menu" : "Open menu"}
+          aria-expanded={mobileOpen}
+          aria-controls="mobile-navigation"
         >
           {mobileOpen ? <X size={24} /> : <Menu size={24} />}
         </button>
@@ -65,13 +66,13 @@ const Navbar = () => {
 
       {/* Mobile menu */}
       {mobileOpen && (
-        <div className="lg:hidden bg-navy/95 backdrop-blur-md border-t border-gold/20 px-4 py-6 space-y-4 animate-fade-in">
+        <div id="mobile-navigation" className="lg:hidden bg-background border-t border-border px-6 py-6 space-y-4">
           {navLinks.map((link) => (
             <a
               key={link.label}
               href={link.href}
               onClick={() => setMobileOpen(false)}
-              className="block font-body text-sm text-primary-foreground/80 hover:text-accent transition-colors"
+              className="block nav-link py-1"
             >
               {link.label}
             </a>
@@ -79,7 +80,7 @@ const Navbar = () => {
           <a
             href="#contact"
             onClick={() => setMobileOpen(false)}
-            className="block font-body text-sm font-semibold px-5 py-2.5 rounded-md bg-accent text-accent-foreground hover:bg-accent/90 transition-colors text-center"
+            className="button-primary justify-center"
           >
             Contact Us
           </a>
