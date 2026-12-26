@@ -1,0 +1,163 @@
+import { env, exports } from "cloudflare:workers";
+import { evictDurableObject, listDurableObjectIds, reset, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { handleIdentity } from "../supabase/functions/submit-contact/handler";
+import { handleContact } from "./contact";
+
+const origin = "https://www.kqdm.org";
+const identity = { firstName: "Ana", lastName: "Rivera", email: "visitor@example.org", phone: "" };
+const form = { ...identity, interests: ["Prayer Request"], message: "Private message" };
+const headers = { "Content-Type": "application/json", Origin: origin, "CF-Connecting-IP": "192.0.2.10" };
+const post = (data: object = form, overrides: Record<string, string> = {}, site = origin) =>
+  new Request(`${site}/api/contact`, { method: "POST", headers: { ...headers, ...overrides }, body: JSON.stringify(data) });
+
+function services() {
+  const send = vi.fn<(message: EmailMessage | EmailMessageBuilder) => Promise<EmailSendResult>>()
+    .mockResolvedValue({ messageId: "accepted" });
+  const processor = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(null, { status: 204 }));
+  const submit = (request: Request) => handleContact(request, { ...env, EMAIL: { send } });
+  return { processor, send, submit };
+}
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await reset();
+});
+
+describe("POST /api/contact", () => {
+  it("blocks cross-origin, preview and malformed submissions without touching external services", async () => {
+    const { processor, send, submit } = services();
+    const preview = "https://pr-kqdm.example.org";
+    expect((await exports.default.fetch(`${origin}/api/contact`)).headers.get("Allow")).toBe("POST");
+    expect((await submit(post(form, { Origin: preview }))).status).toBe(403);
+    expect((await submit(post(form, { Origin: preview }, preview))).status).toBe(503);
+    expect((await submit(post(form, { "Content-Type": "text/plain" }))).status).toBe(415);
+    expect((await submit(post({ ...form, message: "李".repeat(10_001) }))).status).toBe(413);
+    for (const change of [{ firstName: "" }, { lastName: "" }, { interests: ["Other"] }, { email: "bad" }, { message: "" }, { to: "other@example.org" }]) {
+      expect((await submit(post({ ...form, ...change }))).status).toBe(400);
+    }
+    expect(processor).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("discards honeypots with the same public success and no side effects", async () => {
+    const { processor, send, submit } = services();
+    const ids = async () => (await listDurableObjectIds(env.CONTACT_GATE)).map(String).sort();
+    const before = await ids();
+    const result = await submit(post({ ...form, email: "trap@example.org", trap: "filled" }, { "CF-Connecting-IP": "192.0.2.99" }));
+    expect(result.status).toBe(200);
+    expect(await result.json()).toEqual({ ok: true });
+    expect(await ids()).toEqual(before);
+    expect(processor).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("forwards only normalized identity and sends a plain text message only to the fixed inbox", async () => {
+    const { processor, send, submit } = services();
+    const result = await submit(post({ ...form, email: " Visitor@EXAMPLE.org ", firstName: " Ana " }));
+    expect(result.status).toBe(200);
+    expect(result.headers.get("Cache-Control")).toBe("no-store");
+    expect(await result.json()).toEqual({ ok: true });
+    expect(processor).toHaveBeenCalledOnce();
+    const [url, options] = processor.mock.calls[0];
+    expect(String(url)).toMatch(/^https:\/\/[^/]+\/functions\/v1\/submit-contact$/);
+    expect(options).toMatchObject({
+      method: "POST", redirect: "error", headers: { Authorization: `Bearer ${env.CONTACT_PROCESSOR_TOKEN}` },
+    });
+    expect(JSON.parse(String(options?.body))).toEqual(identity);
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      from: { name: "KQDM Website", email: "website@notify.kqdm.org" },
+      to: "info@kqdm.org", replyTo: identity.email, subject: "New ministry contact message",
+      text: expect.stringContaining("Interested In: Prayer Request\n\nPrivate message"),
+    });
+  });
+
+  it("fails closed on missing configuration, rejected processing or unacknowledged mail, and allows retry", async () => {
+    const { processor, send, submit } = services();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const missing = await handleContact(post(), { ...env, EMAIL: { send }, CONTACT_PROCESSOR_TOKEN: "" });
+    expect(missing.status).toBe(503);
+    expect((await submit(post(form, { "CF-Connecting-IP": "" }))).status).toBe(503);
+    expect(processor).not.toHaveBeenCalled();
+    processor.mockResolvedValueOnce(Response.json({ ok: true }));
+    expect((await submit(post())).status).toBe(503);
+    expect(send).not.toHaveBeenCalled();
+    send.mockRejectedValueOnce(new Error("Private message")).mockResolvedValueOnce({ messageId: "" });
+    const failure = await submit(post());
+    expect(failure.status).toBe(503);
+    expect(await failure.text()).not.toMatch(/private|visitor|profile|chmeetings/i);
+    expect((await submit(post())).status).toBe(503);
+    expect((await submit(post())).status).toBe(200);
+    expect(processor).toHaveBeenCalledTimes(4);
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/Private message|visitor|192\.0\.2/);
+  });
+
+  it("rechecks the private processor on mail retry without creating or updating the same person twice", async () => {
+    const { processor, send, submit } = services();
+    const people = vi.fn<(url: URL, options: RequestInit) => Promise<Response>>();
+    const page = (data: { id: number; email: string }[]) => Response.json({
+      status_code: 200, errors: [], data, paging: { page: 1, page_size: 25, total_count: data.length },
+    });
+    people.mockImplementationOnce(async () => page([]))
+      .mockImplementationOnce(async () => new Response(null, { status: 201 }))
+      .mockImplementationOnce(async () => page([{ id: 1, email: identity.email }]));
+    processor.mockImplementation((url, init) => handleIdentity(new Request(url, init), {
+      token: env.CONTACT_PROCESSOR_TOKEN, peopleKey: "test-people-only",
+    }, people));
+    send.mockRejectedValueOnce(new Error("Mail temporarily unavailable"));
+
+    expect((await submit(post())).status).toBe(503);
+    expect(people.mock.calls.map(([, options]) => options.method)).toEqual(["GET", "POST"]);
+    expect(send).toHaveBeenCalledOnce();
+    expect((await submit(post({ ...form, email: identity.email.toUpperCase() }))).status).toBe(200);
+    expect(people.mock.calls.map(([, options]) => options.method)).toEqual(["GET", "POST", "GET"]);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("limits a sender even across email addresses and a normalized address even across sources", async () => {
+    const { processor, send, submit } = services();
+    for (let i = 0; i < 5; i++) expect((await submit(post())).status).toBe(200);
+    const blocked = await submit(post({ ...form, email: "other@example.org" }));
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get("Retry-After")).toBe("60");
+    const otherSource = { "CF-Connecting-IP": "192.0.2.11" };
+    expect((await submit(post({ ...form, email: " VISITOR@example.org " }, otherSource))).status).toBe(429);
+    expect(processor).toHaveBeenCalledTimes(5);
+    expect(send).toHaveBeenCalledTimes(5);
+  });
+});
+
+describe("ContactGate", () => {
+  it("retains the rolling limit through eviction, ignores an early alarm, and clears expired timestamps", async () => {
+    const gate = env.CONTACT_GATE.getByName("sender");
+    const attempts = await Promise.all(Array.from({ length: 8 }, () => gate.admit()));
+    expect(attempts.filter(Boolean)).toHaveLength(5);
+    await evictDurableObject(gate);
+    const again = env.CONTACT_GATE.getByName("sender");
+    expect(await runDurableObjectAlarm(again)).toBe(true);
+    expect(await again.admit()).toBe(false);
+    await runInDurableObject(again, (_, state) => {
+      state.storage.kv.put("attempts", [Date.now() - 61_000]);
+    });
+    expect(await runDurableObjectAlarm(again)).toBe(true);
+    expect(await runInDurableObject(again, (_, state) => state.storage.kv.get("attempts"))).toBeUndefined();
+    expect(await again.admit()).toBe(true);
+  });
+
+  it("coalesces simultaneous profile calls but rechecks ChMeetings after completion", async () => {
+    const { processor } = services();
+    let release!: (response: Response) => void;
+    processor.mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
+    const gate = env.CONTACT_GATE.getByName("same-person");
+    const first = gate.ensurePerson(identity);
+    const second = gate.ensurePerson(identity);
+    // RPCs on one stub arrive in order; keep the processor pending until both have arrived.
+    await gate.admit();
+    release(new Response(null, { status: 204 }));
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+    expect(processor).toHaveBeenCalledOnce();
+    expect(await gate.ensurePerson(identity)).toBe(true);
+    expect(processor).toHaveBeenCalledTimes(2);
+  });
+});

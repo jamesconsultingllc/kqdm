@@ -10,7 +10,7 @@
     "noEmit": true,
     "skipLibCheck": true,
     "strict": true,
-    "types": []
+    "types": ["@cloudflare/vitest-plugin/types", "node"]
   },
   "include": ["worker", "worker-configuration.d.ts"]
 }

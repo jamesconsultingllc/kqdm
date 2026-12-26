@@ -1,16 +1,35 @@
 import { defineConfig } from "vitest/config";
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import react from "@vitejs/plugin-react";
 import path from "path";
 
 export default defineConfig({
-  plugins: [react()],
   test: {
-    environment: "jsdom",
-    globals: true,
-    setupFiles: ["./src/test/setup.ts"],
-    include: ["src/**/*.{test,spec}.{ts,tsx}", "worker/**/*.test.ts"],
-  },
-  resolve: {
-    alias: { "@": path.resolve(import.meta.dirname, "./src") },
+    projects: [
+      {
+        plugins: [react()],
+        resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") } },
+        test: {
+          name: "site",
+          environment: "jsdom",
+          globals: true,
+          setupFiles: ["./src/test/setup.ts"],
+          include: ["src/**/*.{test,spec}.{ts,tsx}", "worker/**/*.test.ts", "supabase/functions/**/*.test.ts"],
+        },
+      },
+      {
+        plugins: [cloudflareTest({
+          main: "./worker/index.ts",
+          // No Wrangler config here: tests must never load a developer's credentials.
+          miniflare: {
+            compatibilityDate: "2026-12-26",
+            durableObjects: { CONTACT_GATE: { className: "ContactGate", useSQLite: true } },
+            bindings: { CONTACT_PROCESSOR_TOKEN: "a".repeat(64) },
+            outboundService: () => { throw new Error("Unexpected outbound request in a Worker test."); },
+          },
+        })],
+        test: { name: "workers", include: ["worker/**/*.spec.ts"] },
+      },
+    ],
   },
 });

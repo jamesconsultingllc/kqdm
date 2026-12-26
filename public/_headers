@@ -1,9 +1,9 @@
 # Security headers for every static asset and SPA route served by Cloudflare Workers.
-# connect-src must list the Lovable Cloud (Supabase) origin from VITE_SUPABASE_URL in .env.
+# Both API routes are same-origin; the browser never calls the private contact processor.
 # img-src allows the ChMeetings image CDN for event photos (see worker/events.ts).
 # style-src needs 'unsafe-inline': sonner and Radix overlays insert <style> tags at runtime. Scripts stay 'self' only.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://cdne-chmeetings-content.azureedge.net; connect-src 'self' https://c--18acae71-c7d5-4590-98a8-64f39f2bee71-prod.lovable.cloud; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://cdne-chmeetings-content.azureedge.net; connect-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
