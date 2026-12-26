@@ -24,7 +24,7 @@ const MinistriesSection = () => {
           {ministries.map((m) => (
             <div
               key={m.title}
-              className="ministry-card group border border-border p-6 hover:border-secondary/50 hover:shadow-[var(--shadow-soft)] transition-all flex items-center gap-4"
+              className="ministry-card group border border-border p-6 hover:border-secondary/50 hover:shadow-(--shadow-soft) transition-all flex items-center gap-4"
             >
               <div className="w-12 h-12 rounded bg-accent/20 flex items-center justify-center shrink-0 group-hover:bg-accent/35 transition-colors">
                 <m.icon className="text-secondary" size={22} />

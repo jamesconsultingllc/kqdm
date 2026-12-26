@@ -29,7 +29,7 @@ const ValuesSection = () => {
             Guiding Principles<br /><em>for Every Life.</em>
           </h2>
           </div>
-          <p className="text-muted-foreground leading-relaxed max-w-lg text-base md:text-lg">
+          <p className="text-muted-foreground leading-relaxed max-w-lg text-base md:text-lg md:leading-7">
             Our mission is to transform believers, equip workers, win the lost, and develop leaders.
           </p>
         </div>
@@ -51,7 +51,7 @@ const ValuesSection = () => {
 
         <blockquote className="max-w-3xl mx-auto text-center">
           <div className="w-12 h-px bg-secondary mx-auto mb-8" />
-          <p className="font-display italic text-2xl md:text-3xl text-foreground/85 leading-snug">
+          <p className="font-display italic text-2xl md:text-3xl text-foreground/85 leading-snug md:leading-9">
             "At Kings & Queens Deliverance Ministries, we don't just gather — we set the captive free, transform lives, and lead every heart into the life-changing presence of the Holy Spirit."
           </p>
         </blockquote>

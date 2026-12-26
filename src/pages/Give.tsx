@@ -46,7 +46,7 @@ const Give = () => (
     </section>
 
     <section className="page-shell py-16 md:py-20">
-      <blockquote className="font-display text-3xl md:text-4xl leading-snug text-center max-w-3xl mx-auto text-primary">
+      <blockquote className="font-display text-3xl md:text-4xl leading-snug md:leading-10 text-center max-w-3xl mx-auto text-primary">
         “When you give cheerfully, you plant seeds of hope, love, and transformation that God multiplies for His glory.”
       </blockquote>
     </section>

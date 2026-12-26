@@ -19,7 +19,7 @@ const StatementOfFaith = () => (
         <h2 className="section-heading mb-12">Standing Firm on <em>the Word of God</em></h2>
         <div className="space-y-8">
           {statements.map((statement, index) => (
-            <p key={index} className="text-muted-foreground text-base md:text-lg leading-relaxed border-l-2 border-accent pl-6">{statement}</p>
+            <p key={index} className="text-muted-foreground text-base md:text-lg leading-relaxed md:leading-7 border-l-2 border-accent pl-6">{statement}</p>
           ))}
         </div>
       </div>
