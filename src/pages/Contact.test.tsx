@@ -96,6 +96,30 @@ describe("Contact", () => {
     expect(screen.getByRole("checkbox", { name: "Giving" })).not.toBeChecked();
   });
 
+  it("clears an accidentally filled hidden field without sending until a manual retry", async () => {
+    const { post, first, last, email, interest, message, submit } = fillContact();
+    const hidden = screen.getByLabelText("Leave this empty");
+    fireEvent.change(hidden, { target: { value: "autofilled" } });
+    post.mockResolvedValueOnce(Response.json({ ok: true }));
+    submit.focus();
+    fireEvent.click(submit);
+
+    expect(post).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("We couldn’t confirm your message was received. Please try again or contact us by phone or email.");
+    expect(hidden).toHaveValue("");
+    expect(first).toHaveValue(" Ana ");
+    expect(last).toHaveValue(" Díaz ");
+    expect(email).toHaveValue("visitor@example.com");
+    expect(interest).toBeChecked();
+    expect(message).toHaveValue(" Service times? ");
+    expect(submit).toHaveFocus();
+
+    fireEvent.click(submit);
+    expect(await screen.findByRole("heading", { name: /Thank you/ })).toHaveFocus();
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(post.mock.calls[0][1].body)).trap).toBe("");
+  });
+
   it("does not scroll or move focus if the visitor leaves the submit button while sending", async () => {
     const { post, message, submit } = fillContact();
     post.mockResolvedValueOnce(Response.json({ ok: false }, { status: 503 }));

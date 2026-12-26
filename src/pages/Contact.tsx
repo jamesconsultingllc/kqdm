@@ -55,6 +55,15 @@ const Contact = () => {
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (sending) return;
+
+    // The server silently discards these submissions. Clear accidental autofill for a manual retry.
+    const trap = event.currentTarget.elements.namedItem("trap");
+    if (trap instanceof HTMLInputElement && trap.value) {
+      trap.value = "";
+      setStatus("failed");
+      return;
+    }
+
     const data = new FormData(event.currentTarget);
     const parsed = contactSchema.safeParse({ ...Object.fromEntries(data), interests: data.getAll("interests") });
     if (!parsed.success) {
