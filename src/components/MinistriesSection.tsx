@@ -1,4 +1,5 @@
 import { Heart, Users, Baby, HandHeart, Globe } from "lucide-react";
+import { Link } from "react-router-dom";
 
 const ministries = [
   { icon: Baby, title: "Children & Youth Programs" },
@@ -30,9 +31,9 @@ const MinistriesSection = () => {
               </div>
               <div>
                 <h3 className="font-display text-xl font-semibold text-foreground">{m.title}</h3>
-                <a href="#contact" className="font-body text-sm text-secondary hover:text-secondary/80 transition-colors">
+                <Link to="/contact" className="font-body text-sm text-secondary hover:text-secondary/80 transition-colors">
                   Contact Us to Learn More →
-                </a>
+                </Link>
               </div>
             </div>
           ))}

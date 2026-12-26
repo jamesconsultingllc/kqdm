@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 
 const Footer = () => {
   return (
-    <footer id="contact" className="bg-navy-dark text-primary-foreground py-16">
+    <footer className="bg-navy-dark text-primary-foreground py-16">
       <div className="page-shell">
         <div className="grid md:grid-cols-3 gap-12 mb-12">
           <div>
@@ -32,6 +32,7 @@ const Footer = () => {
               <li><Link to="/about#values" className="hover:text-accent transition-colors">Core Values</Link></li>
               <li><Link to="/services#ministries" className="hover:text-accent transition-colors">Ministries</Link></li>
               <li><Link to="/events" className="hover:text-accent transition-colors">Events</Link></li>
+              <li><Link to="/contact" className="hover:text-accent transition-colors">Contact Us</Link></li>
               <li><a href="https://www.zeffy.com/en-US/fundraising/donate-to-make-a-difference-10788" target="_blank" rel="noopener noreferrer" className="hover:text-accent transition-colors">Give Online</a></li>
             </ul>
           </div>

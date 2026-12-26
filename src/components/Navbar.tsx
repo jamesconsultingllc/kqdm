@@ -8,6 +8,7 @@ const navLinks = [
   { label: "About & Values", href: "/about" },
   { label: "Services & Ministries", href: "/services" },
   { label: "Events", href: "/events" },
+  { label: "Contact Us", href: "/contact" },
 ];
 
 const Navbar = () => {
@@ -43,12 +44,13 @@ const Navbar = () => {
               {link.label}
             </NavLink>
           ))}
-          <a href="https://www.zeffy.com/en-US/fundraising/donate-to-make-a-difference-10788" target="_blank" rel="noopener noreferrer" className="nav-link">Give</a>
           <a
-            href="#contact"
+            href="https://www.zeffy.com/en-US/fundraising/donate-to-make-a-difference-10788"
+            target="_blank"
+            rel="noopener noreferrer"
             className="button-primary button-small"
           >
-            Contact Us
+            Give
           </a>
         </div>
 
@@ -78,13 +80,14 @@ const Navbar = () => {
               {link.label}
             </NavLink>
           ))}
-          <a href="https://www.zeffy.com/en-US/fundraising/donate-to-make-a-difference-10788" target="_blank" rel="noopener noreferrer" onClick={() => setMobileOpen(false)} className="block nav-link py-1">Give</a>
           <a
-            href="#contact"
+            href="https://www.zeffy.com/en-US/fundraising/donate-to-make-a-difference-10788"
+            target="_blank"
+            rel="noopener noreferrer"
             onClick={() => setMobileOpen(false)}
             className="button-primary justify-center"
           >
-            Contact Us
+            Give
           </a>
         </div>
       )}

@@ -7,3 +7,9 @@
 - [x] Send the menu Give and opening Give now links directly to Zeffy.
 - [x] Create a shorter Home plus About & Values, Services & Ministries, and Events pages.
 - [x] Check every page, navigation link, and mobile menu.
+
+# Contact page
+- [x] Create a contact form with private message storage and owner emails.
+- [x] Match Name, Email, optional Phone, Message, and the six required Interested In checkbox choices.
+- [x] Make Contact Us a menu link and Give the prominent top button.
+- [x] Check validation, submission storage, email delivery, and phone layout.

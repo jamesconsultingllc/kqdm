@@ -16,6 +16,10 @@ const SiteLayout = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
+    if (hash === "#contact") {
+      navigate("/contact", { replace: true });
+      return;
+    }
     if (pathname === "/" && legacySections[hash]) {
       navigate(legacySections[hash], { replace: true });
       return;
