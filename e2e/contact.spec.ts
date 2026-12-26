@@ -12,6 +12,7 @@ async function checkAccessibility(page: Page) {
 test.use({ reducedMotion: "reduce" });
 
 test("keyboard users can correct, retry and reset a contact message", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
   let attempts = 0;
   let release!: () => void;
   const pending = new Promise<void>((resolve) => { release = resolve; });
@@ -60,8 +61,11 @@ test("keyboard users can correct, retry and reset a contact message", async ({ p
   } finally {
     release();
   }
-  await expect(page.getByRole("alert")).toContainText("Please try again");
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("Please try again");
   await expect(submit).toBeFocused();
+  await expect(submit).toBeInViewport({ ratio: 1 });
+  await expect(alert).toBeInViewport({ ratio: 1 });
   await expect(choices.first()).toBeChecked();
   await expect(message).toHaveValue("When is the next service?");
   await checkAccessibility(page);
@@ -110,6 +114,9 @@ test("the contact form reflows at 320 CSS pixels", async ({ page }) => {
   await page.goto("/contact");
   await expect(page.getByRole("button", { name: "Send message" })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
+  for (const target of await page.locator('main a[href^="tel:"], main a[href^="mailto:"]').all()) {
+    expect(await target.evaluate((node) => node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(24);
+  }
   await checkAccessibility(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
@@ -129,7 +136,7 @@ test("Give Online and the footer links use light keyboard outlines on dark backg
   const firstLink = footer.getByRole("link").first();
   await expect(firstLink).toBeFocused();
   await expect(firstLink).toHaveCSS("outline-color", await footer.evaluate((node) => getComputedStyle(node).color));
-  for (const target of await footer.getByRole("link").all()) {
+  for (const target of await page.getByRole("navigation").or(footer).getByRole("link").all()) {
     expect(await target.evaluate((node) => node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(24);
   }
 });
