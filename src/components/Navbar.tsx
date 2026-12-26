@@ -1,15 +1,13 @@
 import { useState, useEffect } from "react";
+import { Link, NavLink } from "react-router-dom";
 import { Menu, X } from "lucide-react";
 import icon from "@/assets/kqdm-icon.svg.asset.json";
 
 const navLinks = [
-  { label: "Home", href: "#hero" },
-  { label: "About", href: "#about" },
-  { label: "Services", href: "#services" },
-  { label: "Values", href: "#values" },
-  { label: "Ministries", href: "#ministries" },
-  { label: "Events", href: "#events" },
-  { label: "Give", href: "https://www.zeffy.com/en-US/fundraising/donate-to-make-a-difference-10788" },
+  { label: "Home", href: "/" },
+  { label: "About & Values", href: "/about" },
+  { label: "Services & Ministries", href: "/services" },
+  { label: "Events", href: "/events" },
 ];
 
 const Navbar = () => {
@@ -25,27 +23,27 @@ const Navbar = () => {
   return (
     <nav aria-label="Main navigation" className={`site-nav ${scrolled ? "is-scrolled" : ""}`}>
       <div className="page-shell flex items-center justify-between gap-6">
-        <a href="#hero" className="brand-lockup" aria-label="Kings & Queens home">
+        <Link to="/" className="brand-lockup" aria-label="Kings & Queens home">
           <img src={icon.url} alt="" className="brand-icon" />
           <span>
             <span className="brand-name">Kings & Queens</span>
             <span className="brand-subtitle">Deliverance Ministries</span>
           </span>
-        </a>
+        </Link>
 
         {/* Desktop */}
         <div className="hidden lg:flex items-center gap-6">
           {navLinks.map((link) => (
-            <a
+            <NavLink
               key={link.label}
-              href={link.href}
-              target={link.label === "Give" ? "_blank" : undefined}
-              rel={link.label === "Give" ? "noopener noreferrer" : undefined}
-              className="nav-link"
+              to={link.href}
+              end={link.href === "/"}
+              className={({ isActive }) => `nav-link ${isActive ? "font-semibold text-primary" : ""}`}
             >
               {link.label}
-            </a>
+            </NavLink>
           ))}
+          <a href="https://www.zeffy.com/en-US/fundraising/donate-to-make-a-difference-10788" target="_blank" rel="noopener noreferrer" className="nav-link">Give</a>
           <a
             href="#contact"
             className="button-primary button-small"
@@ -70,17 +68,17 @@ const Navbar = () => {
       {mobileOpen && (
         <div id="mobile-navigation" className="lg:hidden bg-background border-t border-border px-6 py-6 space-y-4">
           {navLinks.map((link) => (
-            <a
+            <NavLink
               key={link.label}
-              href={link.href}
-              target={link.label === "Give" ? "_blank" : undefined}
-              rel={link.label === "Give" ? "noopener noreferrer" : undefined}
+              to={link.href}
+              end={link.href === "/"}
               onClick={() => setMobileOpen(false)}
               className="block nav-link py-1"
             >
               {link.label}
-            </a>
+            </NavLink>
           ))}
+          <a href="https://www.zeffy.com/en-US/fundraising/donate-to-make-a-difference-10788" target="_blank" rel="noopener noreferrer" onClick={() => setMobileOpen(false)} className="block nav-link py-1">Give</a>
           <a
             href="#contact"
             onClick={() => setMobileOpen(false)}

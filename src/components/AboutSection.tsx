@@ -1,5 +1,6 @@
 import logo from "@/assets/kqdm-logo.svg.asset.json";
 import { ArrowUpRight } from "lucide-react";
+import { Link } from "react-router-dom";
 
 const AboutSection = () => {
   return (
@@ -17,7 +18,7 @@ const AboutSection = () => {
             <p className="text-muted-foreground leading-relaxed text-base md:text-lg">
               Kings & Queens Deliverance Ministries is a ministry of faithful servants, united as a family to build the Kingdom of God here on earth. We are fierce, dedicated warriors on the front line of spiritual battles, bringing lost souls to Christ. Our mission is to house the glory, embrace our community with God's standard, and lead people into life-changing encounters with the Holy Spirit.
             </p>
-            <a href="#values" className="button-text mt-7">Our mission & values <ArrowUpRight size={18} /></a>
+            <Link to="/about#values" className="button-text mt-7">Our mission & values <ArrowUpRight size={18} /></Link>
           </div>
         </div>
       </div>

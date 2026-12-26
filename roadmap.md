@@ -5,4 +5,5 @@
 
 # Giving and website pages
 - [x] Send the menu Give and opening Give now links directly to Zeffy.
-- [ ] Split content into pages — waiting for the user's preferred page structure.
+- [x] Create a shorter Home plus About & Values, Services & Ministries, and Events pages.
+- [x] Check every page, navigation link, and mobile menu.

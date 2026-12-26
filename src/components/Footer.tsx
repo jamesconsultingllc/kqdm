@@ -1,4 +1,5 @@
 import icon from "@/assets/kqdm-icon.svg.asset.json";
+import { Link } from "react-router-dom";
 
 const Footer = () => {
   return (
@@ -27,10 +28,11 @@ const Footer = () => {
           <div>
             <h4 className="font-display text-lg font-bold text-accent mb-4">Quick Links</h4>
             <ul className="font-body text-primary-foreground/60 text-sm space-y-2">
-              <li><a href="#about" className="hover:text-accent transition-colors">About Us</a></li>
-              <li><a href="#values" className="hover:text-accent transition-colors">Core Values</a></li>
-              <li><a href="#ministries" className="hover:text-accent transition-colors">Ministries</a></li>
-              <li><a href="#give" className="hover:text-accent transition-colors">Give Online</a></li>
+              <li><Link to="/about" className="hover:text-accent transition-colors">About Us</Link></li>
+              <li><Link to="/about#values" className="hover:text-accent transition-colors">Core Values</Link></li>
+              <li><Link to="/services#ministries" className="hover:text-accent transition-colors">Ministries</Link></li>
+              <li><Link to="/events" className="hover:text-accent transition-colors">Events</Link></li>
+              <li><a href="https://www.zeffy.com/en-US/fundraising/donate-to-make-a-difference-10788" target="_blank" rel="noopener noreferrer" className="hover:text-accent transition-colors">Give Online</a></li>
             </ul>
           </div>
         </div>
