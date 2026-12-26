@@ -1,0 +1,115 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import Contact from "./Contact";
+
+function renderContact() {
+  const post = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", post);
+  render(<Contact />);
+  return {
+    post,
+    first: screen.getByLabelText(/First name/),
+    last: screen.getByLabelText(/Last name/),
+    email: screen.getByLabelText(/Email/),
+    phone: screen.getByLabelText(/Phone/),
+    interest: screen.getByRole("checkbox", { name: "Planning A Visit" }),
+    message: screen.getByLabelText(/Message/),
+    submit: screen.getByRole("button", { name: "Send message" }),
+  };
+}
+
+function fillContact() {
+  const form = renderContact();
+  fireEvent.change(form.first, { target: { value: " Ana " } });
+  fireEvent.change(form.last, { target: { value: " Díaz " } });
+  fireEvent.change(form.email, { target: { value: "visitor@example.com" } });
+  fireEvent.click(form.interest);
+  fireEvent.change(form.message, { target: { value: " Service times? " } });
+  return form;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("Contact", () => {
+  it("associates inline errors and focuses the first invalid control in visual order", () => {
+    const { post, first, last, email, interest, message, submit } = renderContact();
+    expect(first).not.toHaveFocus();
+    expect(first).toHaveAttribute("autocomplete", "given-name");
+    expect(last).toHaveAttribute("autocomplete", "family-name");
+    fireEvent.click(submit);
+    expect(first).toHaveFocus();
+    expect(first).toHaveAccessibleDescription("Please enter your first name.");
+    expect(last).toHaveAccessibleDescription("Please enter your last name.");
+    fireEvent.change(first, { target: { value: "Ana" } });
+    expect(first).not.toHaveAttribute("aria-invalid", "true");
+    fireEvent.click(submit);
+    expect(last).toHaveFocus();
+    fireEvent.change(last, { target: { value: "Díaz" } });
+    fireEvent.change(email, { target: { value: "visitor@example.com" } });
+    fireEvent.click(submit);
+    expect(interest).toHaveFocus();
+    expect(interest).toHaveAccessibleDescription("Please select at least one interest.");
+    fireEvent.click(interest);
+    fireEvent.click(submit);
+    expect(message).toHaveFocus();
+    expect(message).toHaveAccessibleDescription("Please enter your message.");
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("sends only one trimmed JSON request, locks edits, then focuses confirmation and resets", async () => {
+    const { post, first, last, email, phone, interest, message, submit } = fillContact();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Giving" }));
+    let complete: (response: Response) => void;
+    post.mockReturnValue(new Promise((resolve) => { complete = resolve; }));
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    expect(post).toHaveBeenCalledTimes(1);
+    const [url, options] = post.mock.calls[0];
+    expect(url).toBe("/api/contact");
+    expect(options).toMatchObject({
+      method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", redirect: "error",
+    });
+    expect(JSON.parse(String(options.body))).toEqual({
+      firstName: "Ana", lastName: "Díaz", email: "visitor@example.com", phone: "",
+      interests: ["Planning A Visit", "Giving"], message: "Service times?", trap: "",
+    });
+    for (const field of [first, last, email, phone, message]) expect(field).toHaveAttribute("readonly");
+    expect(interest).toBeDisabled();
+    expect(submit).toHaveAttribute("aria-disabled", "true");
+    complete(Response.json({ ok: true }));
+    expect(await screen.findByRole("heading", { name: /Thank you/ })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Send another message" }));
+    expect(screen.getByLabelText(/First name/)).toHaveFocus();
+    for (const field of screen.getAllByRole("textbox")) expect(field).toHaveValue("");
+    expect(screen.getByRole("checkbox", { name: "Giving" })).not.toBeChecked();
+  });
+
+  it.each([
+    ["network failure", () => Promise.reject(new Error("private detail"))],
+    ["unexpected status", async () => Response.json({ ok: true }, { status: 202 })],
+    ["server error", async () => Response.json({ error: "private detail" }, { status: 500 })],
+    ["malformed JSON", async () => new Response("{", { headers: { "Content-Type": "application/json" } })],
+    ["wrong content type", async () => new Response('{"ok":true}')],
+    ["unexpected body", async () => Response.json({ ok: "true", error: "private detail" })],
+    ["conflicting response", async () => Response.json({ ok: true, error: "private detail" })],
+  ] as const)("keeps entries for a manual retry after %s", async (_, response) => {
+    const { post, first, last, email, phone, interest, message, submit } = fillContact();
+    fireEvent.change(phone, { target: { value: "+1 555 0100" } });
+    post.mockImplementationOnce(response).mockResolvedValueOnce(Response.json({ ok: true }));
+    fireEvent.click(submit);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/Please try again/);
+    expect(alert).not.toHaveTextContent("private detail");
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(first).toHaveValue(" Ana ");
+    expect(last).toHaveValue(" Díaz ");
+    expect(email).toHaveValue("visitor@example.com");
+    expect(phone).toHaveValue("+1 555 0100");
+    expect(interest).toBeChecked();
+    expect(message).toHaveValue(" Service times? ");
+    expect(message).not.toHaveAttribute("readonly");
+    fireEvent.click(submit);
+    expect(await screen.findByRole("heading", { name: /Thank you/ })).toHaveFocus();
+    expect(post).toHaveBeenCalledTimes(2);
+  });
+});

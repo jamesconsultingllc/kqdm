@@ -277,6 +277,11 @@ layer(base);
   }
 }
 
+@utility contact-form {
+  --color-destructive: hsl(0 75% 40%);
+  --color-input: var(--color-muted-foreground);
+}
+
 @utility section-heading {
   font-family: var(--font-display);
   font-size: clamp(38px, 4.2vw, 56px);
