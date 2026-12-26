@@ -13,3 +13,7 @@
 - [x] Match Name, Email, optional Phone, Message, and the six required Interested In checkbox choices.
 - [x] Make Contact Us a menu link and Give the prominent top button.
 - [x] Check validation, submission storage, email delivery, and phone layout.
+
+# Statement of Faith
+- [x] Add the complete Statement of Faith from kqdm.org, with links from About & Values and the footer.
+- [x] Verify all seven statements and desktop and phone navigation.
