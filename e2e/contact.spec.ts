@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 async function checkAccessibility(page: Page) {
   const { violations } = await new AxeBuilder({ page })
@@ -7,6 +7,15 @@ async function checkAccessibility(page: Page) {
     .analyze();
   expect(violations.flatMap(({ id, nodes }) =>
     nodes.map(({ target, failureSummary }) => ({ id, target, failureSummary })))).toEqual([]);
+}
+
+async function checkLinkTargets(links: Locator) {
+  await expect(links.first()).toBeVisible();
+  for (const link of await links.all()) {
+    const box = await link.boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(24);
+    expect(box?.height).toBeGreaterThanOrEqual(24);
+  }
 }
 
 test.use({ reducedMotion: "reduce" });
@@ -114,11 +123,17 @@ test("the contact form reflows at 320 CSS pixels", async ({ page }) => {
   await page.goto("/contact");
   await expect(page.getByRole("button", { name: "Send message" })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-  for (const target of await page.locator('main a[href^="tel:"], main a[href^="mailto:"]').all()) {
-    expect(await target.evaluate((node) => node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(24);
-  }
+  await checkLinkTargets(page.locator('main a[href^="tel:"], main a[href^="mailto:"]'));
   await checkAccessibility(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test("ministry contact links stay legible on hover and have room to click", async ({ page }) => {
+  await page.goto("/services");
+  const links = page.getByRole("link", { name: /Contact Us to Learn More/ });
+  await links.first().hover();
+  await checkAccessibility(page);
+  await checkLinkTargets(links);
 });
 
 test("Give Online and the footer links use light keyboard outlines on dark backgrounds", async ({ page }) => {
@@ -136,7 +151,5 @@ test("Give Online and the footer links use light keyboard outlines on dark backg
   const firstLink = footer.getByRole("link").first();
   await expect(firstLink).toBeFocused();
   await expect(firstLink).toHaveCSS("outline-color", await footer.evaluate((node) => getComputedStyle(node).color));
-  for (const target of await page.getByRole("navigation").or(footer).getByRole("link").all()) {
-    expect(await target.evaluate((node) => node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(24);
-  }
+  await checkLinkTargets(page.getByRole("navigation").or(footer).getByRole("link"));
 });

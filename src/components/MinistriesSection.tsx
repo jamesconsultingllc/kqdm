@@ -31,7 +31,7 @@ const MinistriesSection = () => {
               </div>
               <div>
                 <h3 className="font-display text-xl font-semibold text-foreground">{m.title}</h3>
-                <Link to="/contact" className="font-body text-sm text-secondary hover:text-secondary/80 transition-colors">
+                <Link to="/contact" className="inline-flex min-h-6 items-center font-body text-sm text-secondary hover:text-primary transition-colors">
                   Contact Us to Learn More →
                 </Link>
               </div>
