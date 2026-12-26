@@ -175,7 +175,7 @@ layer(base);
 @utility brand-name {
   display: block;
   font-family: var(--font-display);
-  font-size: 25px;
+  font-size: 28px;
   font-weight: 600;
   color: hsl(var(--primary));
   line-height: 1.1;
@@ -183,15 +183,15 @@ layer(base);
 
 @utility brand-subtitle {
   display: block;
-  font-size: 9px;
-  letter-spacing: 0.2em;
+  font-size: 12px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: hsl(var(--muted-foreground));
   margin-top: 6px;
 }
 
 @utility nav-link {
-  font-size: 13px;
+  font-size: 14px;
   color: hsl(var(--foreground) / 0.8);
   transition: color 180ms;
   &:hover {
@@ -207,7 +207,7 @@ layer(base);
   color: hsl(var(--primary-foreground));
   padding: 17px 25px;
   border-radius: 5px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   transition:
     background 180ms,
@@ -228,7 +228,7 @@ layer(base);
   gap: 12px;
   color: hsl(var(--primary));
   font-weight: 500;
-  font-size: 13px;
+  font-size: 14px;
   padding-block: 8px;
   border-bottom: 1px solid hsl(var(--primary) / 0.25);
   transition: color 180ms;
@@ -241,12 +241,12 @@ layer(base);
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.18em;
   color: hsl(var(--secondary));
-  line-height: 1.8;
+  line-height: 1.7;
 }
 
 @utility eyebrow-line {
@@ -254,6 +254,27 @@ layer(base);
   width: 30px;
   height: 1px;
   background: hsl(var(--secondary));
+}
+
+/* Purple title band on inner pages: text, links and focus rings switch to light colors. */
+@utility page-header {
+  background: hsl(var(--navy));
+  color: hsl(var(--primary-foreground));
+  padding-block: 64px;
+  border-bottom: 1px solid hsl(var(--primary-foreground) / 0.12);
+  & .eyebrow {
+    color: hsl(var(--accent));
+  }
+  & .button-text {
+    color: hsl(var(--primary-foreground));
+    border-bottom-color: hsl(var(--primary-foreground) / 0.4);
+    &:hover {
+      color: hsl(var(--accent));
+    }
+  }
+  & :focus-visible {
+    outline-color: hsl(var(--accent));
+  }
 }
 
 @utility section-heading {
@@ -300,7 +321,7 @@ layer(base);
   display: block;
   margin-top: 12px;
   font-family: var(--font-body);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 400;
   letter-spacing: 0.25em;
   text-transform: uppercase;
@@ -320,8 +341,8 @@ layer(base);
 
 @utility hero-description {
   color: hsl(var(--muted-foreground));
-  max-width: 360px;
-  font-size: 15px;
+  max-width: 380px;
+  font-size: 16px;
   line-height: 1.8;
   margin: 23px 0 28px;
 }
@@ -330,7 +351,7 @@ layer(base);
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.08em;
   color: hsl(var(--muted-foreground));
   margin-top: 46px;
@@ -394,7 +415,7 @@ layer(base);
   border: 1px solid hsl(var(--border));
   padding: 15px 22px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 12px;
   box-shadow: var(--shadow-soft);
 }
 
@@ -424,7 +445,7 @@ layer(base);
 }
 
 @utility service-number {
-  font-size: 11px;
+  font-size: 12px;
   color: hsl(var(--primary-foreground) / 0.55);
 }
 
@@ -485,11 +506,12 @@ layer(base);
     border-radius: 0;
   }
   & .event-image {
-    height: 240px;
+    aspect-ratio: 16 / 9;
     border-radius: 5px;
+    background: hsl(var(--navy));
   }
   & .event-info {
-    padding: 22px 0 0;
+    padding: 0;
   }
 }
 
@@ -503,14 +525,15 @@ layer(base);
 
 @utility event-image {
   .events-section & {
-    height: 240px;
+    aspect-ratio: 16 / 9;
     border-radius: 5px;
+    background: hsl(var(--navy));
   }
 }
 
 @utility event-info {
   .events-section & {
-    padding: 22px 0 0;
+    padding: 0;
   }
 }
 
@@ -577,7 +600,7 @@ layer(base);
     --popover-foreground: 282 28% 17%;
     --primary: 285 68% 20%;
     --primary-foreground: 40 33% 97%;
-    --secondary: 38 65% 36%;
+    --secondary: 38 65% 33%;
     --secondary-foreground: 0 0% 100%;
     --muted: 35 20% 92%;
     --muted-foreground: 280 7% 42%;
@@ -632,22 +655,23 @@ layer(base);
   html { scroll-padding-top: 90px; }
   .page-shell { width: calc(100% - 40px); }
   .section-space { padding-block: 68px; }
+  .page-header { padding-block: 48px; }
   .site-nav { padding-block: 12px; }
   .brand-icon { width: 46px; height: 46px; }
-  .brand-name { font-size: 22px; }
-  .brand-subtitle { font-size: 8px; letter-spacing: 0.16em; }
+  .brand-name { font-size: 24px; }
+  .brand-subtitle { font-size: 12px; letter-spacing: 0.1em; }
   .hero-section { padding: 34px 0 52px; }
   .hero-grid { grid-template-columns: 1fr; gap: 34px; }
   .hero-copy { padding-top: 0; }
   .hero-copy h1 { font-size: clamp(42px, 10vw, 62px); margin-top: 20px; }
-  .hero-title-sub { font-size: 10px; letter-spacing: 0.2em; }
+  .hero-title-sub { font-size: 12px; letter-spacing: 0.2em; }
   .hero-tagline { font-size: 46px; margin-top: 26px; }
   .hero-description { margin-block: 18px 24px; }
   .hero-discover { display: none; }
   .hero-image-wrap { height: 410px; border-radius: 130px 130px 6px 6px; }
   .hero-image-caption { left: 26px; bottom: 48px; }
   .hero-image-caption p { font-size: 36px; }
-  .hero-image-caption .eyebrow { font-size: 8px; }
+  .hero-image-caption .eyebrow { font-size: 12px; }
   .hero-image-note { right: 16px; }
   .about-brand-panel { max-width: 440px; width: 100%; margin: auto; }
   .service-card { padding: 24px; }

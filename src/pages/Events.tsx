@@ -1,11 +1,9 @@
 import EventsSection from "@/components/EventsSection";
+import PageHeader from "@/components/PageHeader";
 
 const Events = () => (
   <>
-    <header className="page-shell pt-12 pb-8">
-      <p className="eyebrow mb-4">Stay Connected</p>
-      <h1 className="section-heading">Upcoming <em>Events.</em></h1>
-    </header>
+    <PageHeader eyebrow="Stay Connected" title={<>Upcoming <em>Events.</em></>} />
     <EventsSection />
   </>
 );

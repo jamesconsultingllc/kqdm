@@ -1,0 +1,162 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from "vitest";
+import { describeRecurrence, handleEvents, safeImageUrl, type EventsEnv } from "./events";
+
+// 9 PM on Dec 27 in Arlington, Texas, which is already Dec 28 in UTC.
+const NOW = new Date("2026-12-28T03:00:00Z");
+const IMAGE = "https://cdne-chmeetings-content.azureedge.net/events/anniversary.jpg";
+
+type CacheRow = { body: string; fetched_at: number };
+
+class FakeDb {
+  row: CacheRow | null = null;
+  writes = 0;
+  prepare() {
+    return {
+      bind: (...values: unknown[]) => ({
+        first: async () => this.row,
+        run: async () => {
+          this.writes++;
+          this.row = { body: values[1] as string, fetched_at: values[2] as number };
+          return {};
+        },
+      }),
+    };
+  }
+}
+
+const envWith = (db: FakeDb): EventsEnv => ({ DB: db as unknown as D1Database, CHMEETINGS_API_KEY: "test-key" });
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+const upstreamEvents = [
+  {
+    id: 1,
+    title: "20 Year Anniversary",
+    description: "<p>Join us &amp; celebrate</p><p>Dinner<br>to follow</p><script>alert(1)</script>",
+    start_date: "2027-01-07",
+    schedule: { all_day: true, start_time: null, end_time: null, duration_days: 0 },
+    recurrence: null,
+    location: { name: "Fellowship Hall", formatted_address: "3806 Park Valley Ct, Arlington, TX 76017" },
+    visibility: "public",
+    image_url: IMAGE,
+  },
+  {
+    id: 2,
+    title: "Sunday Morning Worship",
+    start_date: "2026-01-04",
+    schedule: { all_day: false, start_time: "09:00:00", end_time: "11:00:00", duration_days: 0 },
+    recurrence: { frequency: "weekly", interval: 1, weekly: { by_week_days: ["sunday"] } },
+    visibility: "public",
+    image_url: "https://evil.example/tracker.jpg",
+  },
+  { id: 3, title: "Leaders Meeting", start_date: "2027-01-10", schedule: { all_day: true }, recurrence: null, visibility: "members" },
+  { id: 4, title: "Staff Planning", start_date: "2027-01-11", schedule: { all_day: true }, recurrence: null, visibility: "internal" },
+  { id: 5, title: "Christmas Program", start_date: "2026-12-20", schedule: { all_day: true }, recurrence: null, visibility: "public" },
+  { id: 6, title: "Tuesday Prayer", start_date: "2026-01-06", schedule: { all_day: false, start_time: "06:00:00" }, recurrence: { recurrence_pattern: "FREQ=WEEKLY;BYDAY=TU" }, visibility: "public" },
+  {
+    id: 7,
+    title: "Prayer Breakfast",
+    start_date: "2026-01-10",
+    schedule: { all_day: false, start_time: "08:00:00", end_time: "10:00:00", duration_days: 0 },
+    recurrence: { frequency: "monthly", interval: 1, monthly: { type: "by_day_position", by_set_positions: ["second"], by_week_day: "saturday" } },
+    visibility: "public",
+    image_url: "https://evil.example/tracker.jpg",
+  },
+];
+
+function chmeetings(status = 200) {
+  return vi.fn(async (url: string, _init: RequestInit) => {
+    if (status !== 200) return json({ status_code: status }, status);
+    const { pathname } = new URL(url);
+    if (pathname === "/api/v1/events") return json({ data: upstreamEvents });
+    if (pathname === "/api/v1/events/7/occurrences") return json({ data: [{ start: "2027-01-09T08:00:00", end: "2027-01-09T10:00:00" }] });
+    return json({}, 404);
+  });
+}
+
+const get = (method = "GET") => new Request("https://kqdm.test/api/events", { method });
+
+describe("GET /api/events", () => {
+  it("returns only public, upcoming, non-weekly events, with the next date of a repeating event", async () => {
+    const db = new FakeDb();
+    const fetcher = chmeetings();
+    const response = await handleEvents(get(), envWith(db), { fetcher, now: () => NOW });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    const body = (await response.json()) as { events: Array<Record<string, unknown>> };
+    expect(body.events.map((event) => event.title)).toEqual(["20 Year Anniversary", "Prayer Breakfast"]);
+    expect(body.events[0]).toMatchObject({
+      date: "2027-01-07",
+      endDate: "2027-01-07",
+      startTime: null,
+      description: "Join us & celebrate\nDinner\nto follow",
+      location: { name: "Fellowship Hall", address: "3806 Park Valley Ct, Arlington, TX 76017" },
+      imageUrl: `${IMAGE}?width=900&quality=80`,
+    });
+    expect(body.events[1]).toMatchObject({ date: "2027-01-09", startTime: "08:00", endTime: "10:00", repeats: "Repeats monthly on the second Saturday", imageUrl: null });
+    expect(JSON.stringify(body)).not.toMatch(/Leaders Meeting|Staff Planning|Sunday Morning Worship|Tuesday Prayer|alert/);
+
+    const paths = fetcher.mock.calls.map(([url]) => new URL(url).pathname);
+    expect(paths).toEqual(["/api/v1/events", "/api/v1/events/7/occurrences"]);
+    const [listUrl, init] = fetcher.mock.calls[0];
+    const params = new URL(listUrl).searchParams;
+    expect([params.get("from"), params.get("to")]).toEqual(["2026-12-27", "2027-06-27"]);
+    expect(listUrl).not.toContain("test-key");
+    expect((init.headers as Record<string, string>).apikey).toBe("test-key");
+    expect(db.writes).toBe(1);
+  });
+
+  it("serves a fresh shared copy without calling ChMeetings", async () => {
+    const db = new FakeDb();
+    db.row = { body: JSON.stringify({ events: [], updatedAt: "cached" }), fetched_at: NOW.getTime() - 60_000 };
+    const fetcher = chmeetings();
+    const response = await handleEvents(get(), envWith(db), { fetcher, now: () => NOW });
+
+    expect(await response.json()).toEqual({ events: [], updatedAt: "cached" });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the last good copy when ChMeetings fails, and to 503 without one", async () => {
+    const db = new FakeDb();
+    db.row = { body: JSON.stringify({ events: [], updatedAt: "stale" }), fetched_at: NOW.getTime() - 60 * 60_000 };
+    const stale = await handleEvents(get(), envWith(db), { fetcher: chmeetings(429), now: () => NOW });
+    expect(stale.status).toBe(200);
+    expect(await stale.json()).toEqual({ events: [], updatedAt: "stale" });
+
+    const empty = await handleEvents(get(), envWith(new FakeDb()), { fetcher: chmeetings(500), now: () => NOW });
+    expect(empty.status).toBe(503);
+    expect(empty.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it("does not call ChMeetings when the API key is missing", async () => {
+    const fetcher = chmeetings();
+    const response = await handleEvents(get(), { DB: new FakeDb() as unknown as D1Database }, { fetcher, now: () => NOW });
+    expect(response.status).toBe(503);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("allows only GET and HEAD", async () => {
+    const response = await handleEvents(get("POST"), envWith(new FakeDb()), { fetcher: chmeetings(), now: () => NOW });
+    expect(response.status).toBe(405);
+    expect(response.headers.get("Allow")).toBe("GET, HEAD");
+  });
+});
+
+describe("describeRecurrence", () => {
+  it("describes repeating patterns in plain words", () => {
+    expect(describeRecurrence({ frequency: "daily", interval: "2" })).toBe("Repeats every 2 days");
+    expect(describeRecurrence({ frequency: "monthly", interval: 1, monthly: { type: "by_day_position", by_set_positions: ["second", "fourth"], by_week_day: "saturday" } })).toBe("Repeats monthly on the second and fourth Saturday");
+    expect(describeRecurrence({ frequency: "monthly", interval: 1, monthly: { type: "by_date", by_month_day: 15 } })).toBe("Repeats monthly on day 15");
+    expect(describeRecurrence({ frequency: null })).toBe("Repeats");
+  });
+});
+
+describe("safeImageUrl", () => {
+  it("only allows HTTPS images from the ChMeetings CDN", () => {
+    expect(safeImageUrl("http://cdne-chmeetings-content.azureedge.net/a.jpg")).toBeNull();
+    expect(safeImageUrl("https://cdne-chmeetings-content.azureedge.net.evil.example/a.jpg")).toBeNull();
+    expect(safeImageUrl("javascript:alert(1)")).toBeNull();
+  });
+});

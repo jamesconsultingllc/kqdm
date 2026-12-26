@@ -25,7 +25,7 @@ const Navbar = () => {
   return (
     <nav aria-label="Main navigation" className={`site-nav ${scrolled ? "is-scrolled" : ""}`}>
       <div className="page-shell flex items-center justify-between gap-6">
-        <Link to="/" className="brand-lockup" aria-label="Kings & Queens home">
+        <Link to="/" className="brand-lockup">
           <img src={iconUrl} alt="" className="brand-icon" />
           <span>
             <span className="brand-name">Kings & Queens</span>

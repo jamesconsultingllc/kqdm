@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { supabase } from "@/integrations/supabase/client";
 import { contactSchema, contactInterests, type ContactInput } from "@/lib/contact-schema";
+import PageHeader from "@/components/PageHeader";
 
 const Contact = () => {
   const [values, setValues] = useState<ContactInput>({ name: "", email: "", phone: "", message: "", interests: [], trap: "" });
@@ -25,11 +26,9 @@ const Contact = () => {
 
   return (
     <>
-      <header className="page-shell pt-12 pb-12 max-w-3xl">
-        <p className="eyebrow mb-4">Let’s Connect</p>
-        <h1 className="section-heading mb-6">Contact <em>Us.</em></h1>
-        <p className="text-muted-foreground leading-relaxed text-lg">Whether you have a question, need prayer, or want to learn more about Kings & Queens Deliverance Ministries, we’re here for you. Our team is ready to serve, support, and walk alongside you on your spiritual journey.</p>
-      </header>
+      <PageHeader eyebrow="Let’s Connect" title={<>Contact <em>Us.</em></>}>
+        <p className="text-primary-foreground/80 leading-relaxed text-lg max-w-3xl mt-6">Whether you have a question, need prayer, or want to learn more about Kings & Queens Deliverance Ministries, we’re here for you. Our team is ready to serve, support, and walk alongside you on your spiritual journey.</p>
+      </PageHeader>
       <section className="bg-card section-space">
         <div className="page-shell grid lg:grid-cols-[0.8fr_1.2fr] gap-12 lg:gap-20">
           <div>

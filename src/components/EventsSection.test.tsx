@@ -1,0 +1,56 @@
+import { render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import EventsSection from "./EventsSection";
+
+function renderWithResponse(response: () => Response) {
+  vi.stubGlobal("fetch", vi.fn(async () => response()));
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <EventsSection />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+const event = {
+  id: "7",
+  title: "Revival Night",
+  description: "Worship and prayer.",
+  date: "2099-05-03",
+  endDate: "2099-05-03",
+  startTime: "18:30",
+  endTime: "20:00",
+  repeats: null,
+  location: null,
+  imageUrl: null,
+};
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("EventsSection", () => {
+  it("lists upcoming events in church-local time and hides ones that have ended", async () => {
+    const past = { ...event, id: "1", title: "Last Year's Picnic", date: "2000-01-01", endDate: "2000-01-01" };
+    renderWithResponse(() => Response.json({ events: [past, event], updatedAt: "now" }));
+
+    const card = (await screen.findByRole("heading", { name: "Revival Night" })).closest("li") as HTMLElement;
+    expect(within(card).getByText(/Sunday, May 3, 2099/)).toHaveTextContent("Sunday, May 3, 2099 · 6:30 PM – 8:00 PM");
+    expect(screen.queryByText("Last Year's Picnic")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("1 upcoming event");
+  });
+
+  it("invites visitors to check back when there are no events", async () => {
+    renderWithResponse(() => Response.json({ events: [], updatedAt: "now" }));
+
+    expect(await screen.findByText(/Check back soon for upcoming events/)).toHaveTextContent("Check back soon for upcoming events, or contact us to learn more.");
+    expect(screen.getByRole("link", { name: "contact us" })).toHaveAttribute("href", "/contact");
+  });
+
+  it("explains when events can't be loaded", async () => {
+    renderWithResponse(() => Response.json({ error: "Events are unavailable right now." }, { status: 503 }));
+
+    expect(await screen.findByText(/couldn't load events/, {}, { timeout: 4000 })).toBeInTheDocument();
+  });
+});

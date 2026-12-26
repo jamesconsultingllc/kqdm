@@ -1,19 +1,18 @@
 import { ArrowUpRight, Globe, HandHeart, Mail } from "lucide-react";
+import PageHeader from "@/components/PageHeader";
 
 const Give = () => (
   <>
-    <header className="page-shell pt-12 pb-16 md:pt-20 md:pb-20">
-      <p className="eyebrow mb-4">Give</p>
-      <h1 className="section-heading max-w-2xl">Your Generosity <em>Changes Lives.</em></h1>
+    <PageHeader eyebrow="Give" title={<>Your Generosity <em>Changes Lives.</em></>} titleClassName="max-w-2xl">
       <div className="mt-10 grid md:grid-cols-[1fr_2fr] gap-6 md:gap-12">
         <h2 className="eyebrow items-start">Give and build God’s Kingdom</h2>
-        <p className="text-muted-foreground text-lg leading-relaxed max-w-2xl">
+        <p className="text-primary-foreground/80 text-lg leading-relaxed max-w-2xl">
           At Kings & Queens Deliverance Ministries, your tithes and offerings help us reach the lost, equip believers, and develop leaders. Every gift, big or small, fuels life-changing ministry in our church, community, and beyond. Partner with us in spreading God’s glory and making an eternal impact.
         </p>
       </div>
-    </header>
+    </PageHeader>
 
-    <section aria-labelledby="giving-options" className="bg-cream section-space border-t border-border">
+    <section aria-labelledby="giving-options" className="bg-cream section-space">
       <div className="page-shell">
         <p className="eyebrow mb-4">Every gift makes a difference</p>
         <h2 id="giving-options" className="section-heading mb-10">Ways <em>to Give.</em></h2>

@@ -11,6 +11,10 @@ export default defineConfig(({ mode }) => ({
     hmr: {
       overlay: false,
     },
+    // `npm run dev:all` runs the Worker (wrangler dev) on 8787 alongside Vite for /api/*.
+    proxy: {
+      "/api": "http://127.0.0.1:8787",
+    },
   },
   plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
   resolve: {
