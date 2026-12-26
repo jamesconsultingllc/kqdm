@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+// The site's CSP (script-src 'self') blocks the new Function() that Zod's JIT relies on.
+z.config({ jitless: true });
+
 export const contactInterests = ["Planning A Visit", "Joining A Ministry", "Prayer Request", "Giving", "Joining an Event", "General Inquiry"] as const;
 
 export const contactSchema = z.object({

@@ -1,0 +1,11 @@
+# Security headers for every static asset and SPA route served by Cloudflare Workers.
+# connect-src must list the Lovable Cloud (Supabase) origin from VITE_SUPABASE_URL in .env.
+# style-src needs 'unsafe-inline': sonner and Radix overlays insert <style> tags at runtime. Scripts stay 'self' only.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://res.cloudinary.com; connect-src 'self' https://c--18acae71-c7d5-4590-98a8-64f39f2bee71-prod.lovable.cloud; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()
+  Cross-Origin-Opener-Policy: same-origin

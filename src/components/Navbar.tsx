@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { Menu, X } from "lucide-react";
-import icon from "@/assets/kqdm-icon.svg.asset.json";
+import iconUrl from "@/assets/kqdm-icon.svg";
 
 const navLinks = [
   { label: "Home", href: "/" },
@@ -26,7 +26,7 @@ const Navbar = () => {
     <nav aria-label="Main navigation" className={`site-nav ${scrolled ? "is-scrolled" : ""}`}>
       <div className="page-shell flex items-center justify-between gap-6">
         <Link to="/" className="brand-lockup" aria-label="Kings & Queens home">
-          <img src={icon.url} alt="" className="brand-icon" />
+          <img src={iconUrl} alt="" className="brand-icon" />
           <span>
             <span className="brand-name">Kings & Queens</span>
             <span className="brand-subtitle">Deliverance Ministries</span>

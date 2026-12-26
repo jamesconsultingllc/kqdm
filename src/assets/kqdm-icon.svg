@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#9b610b"/><stop offset=".35" stop-color="#ffe18a"/><stop offset=".65" stop-color="#e6a91b"/><stop offset="1" stop-color="#97600b"/></linearGradient><linearGradient id="purple" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#8d209c"/><stop offset="1" stop-color="#340044"/></linearGradient></defs><g>
+<!-- golden cross -->
+<path d="M238 139 H274 V207 H337 V243 H274 V380 H238 V243 H175 V207 H238 Z" fill="url(#gold)" stroke="#a46d10" stroke-width="3"/>
+<path d="M250 150 V367 M187 219 H325" stroke="#fff3ba" stroke-opacity=".55" stroke-width="5"/>
+<!-- royal crown rests on the top of the cross -->
+<path d="M175 141 L165 80 L206 104 L254 56 L305 104 L346 80 L337 141 Z" fill="url(#gold)" stroke="#8d570b" stroke-width="4" stroke-linejoin="round"/>
+<path d="M180 129 Q256 115 332 129 L330 147 Q256 136 182 147 Z" fill="#e9b542" stroke="#8d570b" stroke-width="3"/>
+<path d="M179 119 L170 87 L208 114 L254 68 L304 114 L341 87 L333 119 Z" fill="#5a0875" opacity=".8"/>
+<circle cx="165" cy="80" r="9" fill="url(#gold)"/><circle cx="254" cy="56" r="10" fill="url(#gold)"/><circle cx="346" cy="80" r="9" fill="url(#gold)"/>
+<path d="M254 90 L266 107 L254 124 L242 107 Z" fill="#8c1cb3" stroke="#ffe8a3" stroke-width="3"/>
+<!-- outer gold people -->
+<circle cx="104" cy="298" r="19" fill="url(#gold)"/><path d="M89 324 Q59 312 36 319 Q75 335 83 371 L90 414 Q119 395 139 385 Q130 340 158 301 Q118 324 104 343 Z" fill="url(#gold)"/>
+<circle cx="408" cy="298" r="19" fill="url(#gold)"/><path d="M423 324 Q453 312 476 319 Q437 335 429 371 L422 414 Q393 395 373 385 Q382 340 354 301 Q394 324 408 343 Z" fill="url(#gold)"/>
+<!-- purple people -->
+<circle cx="184" cy="253" r="25" fill="url(#purple)"/><path d="M166 284 Q139 274 102 286 Q151 300 163 338 L180 392 L226 392 Q202 342 222 275 Q189 310 166 284 Z" fill="url(#purple)"/>
+<circle cx="328" cy="253" r="25" fill="url(#purple)"/><path d="M346 284 Q373 274 410 286 Q361 300 349 338 L332 392 L286 392 Q310 342 290 275 Q323 310 346 284 Z" fill="url(#purple)"/>
+<!-- sweeping congregation arc -->
+<path d="M42 445 Q256 350 470 445 Q256 390 42 445 Z" fill="url(#gold)" stroke="#68217b" stroke-width="3"/>
+</g></svg>

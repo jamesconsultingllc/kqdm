@@ -1,4 +1,4 @@
-import icon from "@/assets/kqdm-icon.svg.asset.json";
+import iconUrl from "@/assets/kqdm-icon.svg";
 import { Link } from "react-router-dom";
 
 const Footer = () => {
@@ -8,7 +8,7 @@ const Footer = () => {
         <div className="grid md:grid-cols-3 gap-12 mb-12">
           <div>
             <div className="flex items-center gap-3 mb-4">
-              <img src={icon.url} alt="KQDM Logo" className="h-16 w-16 bg-background rounded-full p-1" />
+              <img src={iconUrl} alt="KQDM Logo" className="h-16 w-16 bg-background rounded-full p-1" />
               <span className="font-display text-2xl">Kings & Queens<span className="block font-body text-xs tracking-widest uppercase mt-1">Deliverance Ministries</span></span>
             </div>
             <p className="font-body text-primary-foreground/60 text-sm leading-relaxed">

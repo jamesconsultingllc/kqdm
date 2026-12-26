@@ -22,3 +22,19 @@ cd <repository-name>
 npm i
 npm run dev
 ```
+
+Node.js 22.22.2+ or 24.15+ is required (Vite 8, Vitest 5, jsdom and Wrangler need it).
+
+## Deploy (Cloudflare Workers)
+
+The site deploys to the `kqdm` Worker as static assets, through Cloudflare Workers Builds:
+
+- `wrangler.jsonc` serves `dist/` as a single-page app and turns on preview builds for non-production branches (`npx wrangler preview`).
+- `public/_headers` sets the security headers, including the Content-Security-Policy. If `VITE_SUPABASE_URL` in `.env` changes, update the `connect-src` origin there as well, or the contact form will be blocked.
+
+To try the production build locally with the same headers:
+
+```sh
+npm run build
+npx wrangler dev
+```

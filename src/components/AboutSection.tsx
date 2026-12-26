@@ -1,4 +1,4 @@
-import logo from "@/assets/kqdm-logo.svg.asset.json";
+import logoUrl from "@/assets/kqdm-logo.svg";
 import { ArrowUpRight } from "lucide-react";
 import { Link } from "react-router-dom";
 
@@ -8,7 +8,7 @@ const AboutSection = () => {
       <div className="page-shell">
         <div className="grid md:grid-cols-[0.8fr_1.2fr] gap-12 lg:gap-24 items-center">
           <div className="about-brand-panel">
-            <img src={logo.url} alt="Kings & Queens Deliverance Ministries — Where the Captives Are Set Free" className="w-full max-w-sm mx-auto" loading="lazy" />
+            <img src={logoUrl} alt="Kings & Queens Deliverance Ministries — Where the Captives Are Set Free" className="w-full max-w-sm mx-auto" loading="lazy" />
           </div>
           <div>
             <p className="eyebrow mb-5">Who we are</p>
