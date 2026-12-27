@@ -14,10 +14,10 @@ const legacySections: Record<string, string> = {
 };
 
 function focusHeading(main: HTMLElement | null) {
-  const heading = main?.querySelector("h1");
+  const heading = main?.querySelector("h1") ?? null;
   heading?.focus({ preventScroll: true });
   heading?.scrollIntoView({ block: "nearest", behavior: "instant" });
-  return !!heading;
+  return heading;
 }
 
 const SiteLayout = () => {
@@ -63,7 +63,16 @@ const SiteLayout = () => {
     // Back/Forward replaces the page that held focus; land on the new heading rather than the document body.
     const focusLost = !document.activeElement || document.activeElement === document.body;
     const historyRemovedFocus = navigationType === NavigationType.Pop && focusLost && lastFocused.current?.isConnected === false;
-    if (destination === pathname || historyRemovedFocus) focusHeading(main.current);
+    if (destination !== pathname && !historyRemovedFocus) return;
+
+    const heading = focusHeading(main.current);
+    if (!heading || !historyRemovedFocus) return;
+    // The browser restores the entry's saved scroll position right after this history change, which can hide the
+    // heading. Bring it back into view on the next frame, but only if the visitor hasn't moved focus.
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement === heading) heading.scrollIntoView({ block: "nearest", behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [key, pathname, hash, navigationType]);
 
   return (
