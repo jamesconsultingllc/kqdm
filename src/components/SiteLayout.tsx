@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { NavigationType, Outlet, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import { pageTitle, siteName } from "@/components/site-navigation";
 
 const legacySections: Record<string, string> = {
   "#about": "/about#about",
@@ -12,11 +13,28 @@ const legacySections: Record<string, string> = {
   "#give": "/give",
 };
 
+function focusHeading(main: HTMLElement | null) {
+  const heading = main?.querySelector("h1");
+  heading?.focus({ preventScroll: true });
+  heading?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  return !!heading;
+}
+
 const SiteLayout = () => {
   const { pathname, hash, key } = useLocation();
+  const navigationType = useNavigationType();
   const navigate = useNavigate();
   const main = useRef<HTMLElement>(null);
   const pendingFocus = useRef<string | null>(null);
+  const lastFocused = useRef<Element | null>(null);
+
+  useEffect(() => {
+    const remember = (event: FocusEvent) => {
+      lastFocused.current = event.target instanceof Element ? event.target : null;
+    };
+    document.addEventListener("focusin", remember);
+    return () => document.removeEventListener("focusin", remember);
+  }, []);
 
   useEffect(() => {
     if (hash === "#contact") {
@@ -33,19 +51,32 @@ const SiteLayout = () => {
   }, [pathname, hash, navigate]);
 
   useEffect(() => {
+    document.title = pageTitle(pathname);
+    return () => { document.title = siteName; };
+  }, [pathname]);
+
+  useEffect(() => {
     const destination = pendingFocus.current;
     pendingFocus.current = null;
-    if (destination !== pathname || hash) return;
+    if (hash) return;
 
-    const heading = main.current?.querySelector("h1");
-    heading?.focus({ preventScroll: true });
-    heading?.scrollIntoView({ block: "nearest", behavior: "instant" });
-  }, [key, pathname, hash]);
+    // Back/Forward replaces the page that held focus; land on the new heading rather than the document body.
+    const focusLost = !document.activeElement || document.activeElement === document.body;
+    const historyRemovedFocus = navigationType === NavigationType.Pop && focusLost && lastFocused.current?.isConnected === false;
+    if (destination === pathname || historyRemovedFocus) focusHeading(main.current);
+  }, [key, pathname, hash, navigationType]);
 
   return (
     <div className="min-h-screen">
+      <a
+        href="#main-content"
+        onClick={(event) => { if (focusHeading(main.current)) event.preventDefault(); }}
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-60 focus:rounded focus:bg-primary focus:px-4 focus:py-3 focus:text-sm focus:font-medium focus:text-primary-foreground"
+      >
+        Skip to main content
+      </a>
       <Navbar onMobileKeyboardNavigate={(path) => { pendingFocus.current = path; }} />
-      <main ref={main}><Outlet /></main>
+      <main id="main-content" ref={main}><Outlet /></main>
       <Footer />
     </div>
   );

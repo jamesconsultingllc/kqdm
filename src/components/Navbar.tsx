@@ -2,15 +2,7 @@ import { useState, useEffect, useRef, type MouseEvent } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { Menu, X } from "lucide-react";
 import iconUrl from "@/assets/kqdm-icon.svg";
-
-const navLinks = [
-  { label: "Home", href: "/" },
-  { label: "About & Values", href: "/about" },
-  { label: "Statement of Faith", href: "/statement-of-faith" },
-  { label: "Services & Ministries", href: "/services" },
-  { label: "Events", href: "/events" },
-  { label: "Contact Us", href: "/contact" },
-];
+import { giveLink, navLinks } from "@/components/site-navigation";
 
 const Navbar = ({ onMobileKeyboardNavigate }: { onMobileKeyboardNavigate: (path: string) => void }) => {
   const [scrolled, setScrolled] = useState(false);
@@ -70,10 +62,10 @@ const Navbar = ({ onMobileKeyboardNavigate }: { onMobileKeyboardNavigate: (path:
             </NavLink>
           ))}
           <NavLink
-            to="/give"
+            to={giveLink.href}
             className="button-primary button-small"
           >
-            Give
+            {giveLink.label}
           </NavLink>
         </div>
 
@@ -84,7 +76,7 @@ const Navbar = ({ onMobileKeyboardNavigate }: { onMobileKeyboardNavigate: (path:
           className="xl:hidden text-primary p-2"
           aria-label={mobileOpen ? "Close menu" : "Open menu"}
           aria-expanded={mobileOpen}
-          aria-controls="mobile-navigation"
+          aria-controls={mobileOpen ? "mobile-navigation" : undefined}
         >
           {mobileOpen ? <X size={24} /> : <Menu size={24} />}
         </button>
@@ -105,11 +97,11 @@ const Navbar = ({ onMobileKeyboardNavigate }: { onMobileKeyboardNavigate: (path:
             </NavLink>
           ))}
           <NavLink
-            to="/give"
+            to={giveLink.href}
             onClick={activateMobileLink}
             className="button-primary justify-center"
           >
-            Give
+            {giveLink.label}
           </NavLink>
         </div>
       )}

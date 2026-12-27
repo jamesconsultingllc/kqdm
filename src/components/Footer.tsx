@@ -8,7 +8,7 @@ const Footer = () => {
         <div className="grid md:grid-cols-3 gap-12 mb-12">
           <div>
             <div className="flex items-center gap-3 mb-4">
-              <img src={iconUrl} alt="KQDM Logo" className="h-16 w-16 bg-background rounded-full p-1" />
+              <img src={iconUrl} alt="" className="h-16 w-16 bg-background rounded-full p-1" />
               <span className="font-display text-2xl">Kings & Queens<span className="block font-body text-xs tracking-widest uppercase mt-1">Deliverance Ministries</span></span>
             </div>
             <p className="font-body text-primary-foreground/60 text-sm leading-relaxed">
@@ -17,7 +17,7 @@ const Footer = () => {
           </div>
 
           <div>
-            <h4 className="font-display text-lg font-bold text-accent mb-4">Service Times</h4>
+            <h2 className="font-display text-lg font-bold text-accent mb-4">Service Times</h2>
             <ul className="font-body text-primary-foreground/60 text-sm space-y-2">
               <li>Sunday — 9:00 AM</li>
               <li>Tuesday — 6:00 AM</li>
@@ -26,7 +26,7 @@ const Footer = () => {
           </div>
 
           <div>
-            <h4 className="font-display text-lg font-bold text-accent mb-4">Quick Links</h4>
+            <h2 className="font-display text-lg font-bold text-accent mb-4">Quick Links</h2>
             <ul className="font-body text-primary-foreground/60 text-sm space-y-1 [&_a]:flex [&_a]:w-fit [&_a]:min-h-6 [&_a]:items-center [&_a:focus-visible]:outline-primary-foreground [&_a:focus-visible]:outline-offset-2">
               <li><Link to="/about" className="hover:text-accent transition-colors">About Us</Link></li>
               <li><Link to="/about#values" className="hover:text-accent transition-colors">Core Values</Link></li>
