@@ -25,12 +25,14 @@ function destinationHeading(main: HTMLElement | null, section: HTMLElement | nul
   return sectionHeading?.hasAttribute("tabindex") ? sectionHeading : main?.querySelector("h1");
 }
 
-// A keyboard-followed (click detail 0) section link in the page or footer that the router will navigate itself.
-function keyboardSectionLink(event: MouseEvent) {
+// A keyboard-followed (click detail 0) same-site link in the page or footer that the router will navigate itself.
+// The link usually unmounts with the old page, so focus moves to the destination instead of falling to the body.
+function keyboardRouteLink(event: MouseEvent) {
   const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("main a[href], footer a[href]") : null;
   const plainClick = event.button === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
   const sameTab = !link?.target || link.target === "_self";
-  return event.detail === 0 && plainClick && sameTab && link?.hash && link.origin === window.location.origin ? link : null;
+  return event.detail === 0 && plainClick && sameTab && link && !link.hasAttribute("download") &&
+    link.origin === window.location.origin ? link : null;
 }
 
 const SiteLayout = () => {
@@ -45,16 +47,16 @@ const SiteLayout = () => {
     const remember = (event: FocusEvent) => {
       lastFocused.current = event.target instanceof Element ? event.target : null;
     };
-    // As with a native same-page link, keyboard users continue from the section they followed a link to.
-    const followSectionLink = (event: MouseEvent) => {
-      const link = keyboardSectionLink(event);
+    // As with a native link, keyboard users continue from the page or section they followed a link to.
+    const followRouteLink = (event: MouseEvent) => {
+      const link = keyboardRouteLink(event);
       if (link) pendingFocus.current = link.pathname + link.hash;
     };
     document.addEventListener("focusin", remember);
-    document.addEventListener("click", followSectionLink, true);
+    document.addEventListener("click", followRouteLink, true);
     return () => {
       document.removeEventListener("focusin", remember);
-      document.removeEventListener("click", followSectionLink, true);
+      document.removeEventListener("click", followRouteLink, true);
     };
   }, []);
 

@@ -329,6 +329,27 @@ test("Give Online and the footer links use light keyboard outlines on dark backg
   await checkLinkTargets(page.getByRole("navigation").or(footer).getByRole("link"));
 });
 
+test("page links in the content and footer move keyboard focus to the new page heading", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/");
+  await page.getByRole("main").getByRole("link", { name: /Join us this Sunday/ }).press("Enter");
+  await expect(page).toHaveURL(/\/services$/);
+  const services = page.getByRole("heading", { level: 1 });
+  await expect(services).toBeFocused();
+  await checkUnobscured(services);
+
+  await page.goto("/about");
+  await page.getByRole("main").getByRole("link", { name: /Statement of Faith/ }).press("Enter");
+  await expect(page).toHaveURL(/\/statement-of-faith$/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+
+  await page.getByRole("contentinfo").getByRole("link", { name: "Events", exact: true }).press("Enter");
+  await expect(page).toHaveURL(/\/events$/);
+  const events = page.getByRole("heading", { level: 1 });
+  await expect(events).toBeFocused();
+  await expect(events).toHaveCSS("outline-style", "solid");
+});
+
 test("footer section links move keyboard focus to the content, even on repeat activation", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/give");

@@ -1,13 +1,14 @@
 # Security headers for every static asset and SPA route served by Cloudflare Workers.
-# Both API routes are same-origin; the browser never calls the private contact processor.
+# Both API routes are same-origin; the browser never calls ChMeetings or any other service directly.
 # img-src allows the ChMeetings image CDN for event photos (see worker/events.ts).
 # style-src needs 'unsafe-inline': sonner and Radix overlays insert <style> tags at runtime.
 # Turnstile needs only the challenge script and frame. Siteverify runs on the Worker.
+# Cloudflare Web Analytics (enabled on the kqdm.org zone) injects its beacon script, which reports to cloudflareinsights.com.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://cdne-chmeetings-content.azureedge.net; connect-src 'self'; manifest-src 'self'; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://cdne-chmeetings-content.azureedge.net; connect-src 'self' https://cloudflareinsights.com; manifest-src 'self'; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
   Cross-Origin-Opener-Policy: same-origin
