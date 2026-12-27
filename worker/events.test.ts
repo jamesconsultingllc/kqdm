@@ -31,7 +31,7 @@ const envWith = (db: FakeDb): EventsEnv => ({
 
 // Runs the shared refresh in-process; production routes it through the EventsRefresh Durable Object.
 const serve = (request: Request, env: EventsEnv, deps: EventsDeps) =>
-  handleEvents(request, env, { ...deps, refresh: () => refreshPublicEvents(env, deps) });
+  handleEvents(request, env, { ...deps, refresh: async () => (await refreshPublicEvents(env, deps)).body });
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
@@ -224,6 +224,20 @@ describe("GET /api/events", () => {
     });
     expect(await empty.json()).toEqual({ events: [], updatedAt: NOW.toISOString() });
     expect(db.writes).toBe(1);
+  });
+
+  it("keeps the full length of a multi-day event that is still running", async () => {
+    const fetcher = async () => json({ data: [{ ...upstreamEvents[0], start_date: "2027-01-01", schedule: { all_day: true, duration_days: 45 } }] });
+    const response = await serve(get(), envWith(new FakeDb()), { fetcher, now: () => new Date("2027-02-10T18:00:00Z") });
+    expect(await response.json()).toMatchObject({ events: [{ date: "2027-01-01", endDate: "2027-02-15" }] });
+  });
+
+  it("asks the shared refresh to wait after a failure, honoring a bounded Retry-After", async () => {
+    const env = envWith(new FakeDb());
+    for (const [header, expected] of [[null, 60_000], ["120", 120_000], ["5", 60_000], ["86400", 900_000]] as const) {
+      const fetcher = async () => new Response("{}", { status: 429, headers: header ? { "Retry-After": header } : {} });
+      expect(await refreshPublicEvents(env, { fetcher, now: () => NOW })).toEqual({ body: null, retryAfterMs: expected });
+    }
   });
 
   it("clamps the six-month window and keeps only events overlapping it", async () => {

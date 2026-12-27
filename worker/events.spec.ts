@@ -29,3 +29,14 @@ it("shares one ChMeetings refresh across overlapping Events requests and then se
   expect((await exports.default.fetch("https://www.kqdm.org/api/events")).status).toBe(200);
   expect(upstream).toHaveBeenCalledOnce();
 });
+
+it("pauses refreshes after ChMeetings throttles instead of retrying on every request", async () => {
+  await env.DB.exec("CREATE TABLE IF NOT EXISTS api_cache (key TEXT PRIMARY KEY, body TEXT NOT NULL, fetched_at INTEGER NOT NULL)");
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const upstream = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    new Response("{}", { status: 429, headers: { "Retry-After": "120" } }));
+  for (let i = 0; i < 3; i++) {
+    expect((await exports.default.fetch("https://www.kqdm.org/api/events")).status).toBe(503);
+  }
+  expect(upstream).toHaveBeenCalledOnce();
+});

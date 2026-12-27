@@ -70,11 +70,24 @@ export type EventsEnv = {
 
 export type EventsDeps = { fetcher?: Fetcher; now?: () => Date; refresh?: () => Promise<string | null> };
 
+export type RefreshResult = { body: string } | { body: null; retryAfterMs: number };
+
+const RETRY_AFTER_FAILURE_MS = 60_000;
+const MAX_RETRY_AFTER_MS = 15 * 60_000;
+
 class UpstreamError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly retryAfterMs?: number) {
     super(`ChMeetings responded with HTTP ${status}`);
     this.name = "UpstreamError";
   }
+}
+
+function retryAfter(header: string | null): number | undefined {
+  if (!header) return undefined;
+  const seconds = Number(header);
+  if (Number.isFinite(seconds)) return seconds * 1000;
+  const date = Date.parse(header);
+  return Number.isNaN(date) ? undefined : date - Date.now();
 }
 
 // ---------- Dates ----------
@@ -107,7 +120,8 @@ function toInteger(value: unknown): number | null {
 }
 
 function durationDays(event: ChmEvent): number {
-  return Math.min(event.schedule?.duration_days ?? 0, 31);
+  // Only guards the date math against malformed values; real multi-day events keep their full length.
+  return Math.min(event.schedule?.duration_days ?? 0, 3_650);
 }
 
 // ---------- Text ----------
@@ -252,7 +266,7 @@ const sortKey = (event: PublicEvent) => `${event.date}T${event.startTime ?? "00:
 async function getPage<T>(api: ChMeetings, params: { from: string; to: string; page: number; page_size: number },
   item: z.ZodType<T>, eventId?: number) {
   const response = await api.events(params, eventId);
-  if (response.status !== 200) throw new UpstreamError(response.status);
+  if (response.status !== 200) throw new UpstreamError(response.status, retryAfter(response.headers.get("Retry-After")));
   const body = await readBoundedJson(response, params.page_size === 1 ? 256_000 : 2_000_000);
   if (body.status !== 200) throw new Error("Unreadable calendar response");
   const { data, paging } = pageEnvelope.extend({ data: z.array(item).max(params.page_size) }).parse(body.data);
@@ -328,25 +342,27 @@ async function writeCache(db: D1Database, body: string, fetchedAt: number): Prom
 // ---------- Refresh ----------
 
 // EventsRefresh runs this for every isolate, so concurrent visitors share one set of ChMeetings calls.
-// It rechecks the cache first because another caller may have just refreshed it. Returns null on failure.
-export async function refreshPublicEvents(env: EventsEnv, deps: EventsDeps = {}): Promise<string | null> {
+// It rechecks the cache first because another caller may have just refreshed it. On failure it returns how long
+// to wait before calling ChMeetings again, honoring Retry-After within bounds.
+export async function refreshPublicEvents(env: EventsEnv, deps: EventsDeps = {}): Promise<RefreshResult> {
   const now = deps.now?.() ?? new Date();
   const cached = await readCache(env.DB);
   const age = cached ? now.getTime() - cached.fetched_at : Infinity;
-  if (cached && age >= 0 && age < FRESH_FOR_MS) return cached.body;
+  if (cached && age >= 0 && age < FRESH_FOR_MS) return { body: cached.body };
   if (!env.CHMEETINGS_API_KEY) {
     console.error("CHMEETINGS_API_KEY is not set.");
-    return null;
+    return { body: null, retryAfterMs: RETRY_AFTER_FAILURE_MS };
   }
   try {
     const api = new ChMeetings(env.CHMEETINGS_API, env.CHMEETINGS_API_KEY, deps.fetcher);
     const events = await loadPublicEvents(api, churchToday(now));
     const body = JSON.stringify({ events, updatedAt: now.toISOString() } satisfies PublicEventsResponse);
     await writeCache(env.DB, body, now.getTime());
-    return body;
+    return { body };
   } catch (error) {
     console.error("Refreshing events from ChMeetings failed:", errorLabel(error));
-    return null;
+    const requested = error instanceof UpstreamError ? error.retryAfterMs ?? 0 : 0;
+    return { body: null, retryAfterMs: Math.min(Math.max(requested, RETRY_AFTER_FAILURE_MS), MAX_RETRY_AFTER_MS) };
   }
 }
 
