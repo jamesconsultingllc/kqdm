@@ -24,7 +24,7 @@ export default defineConfig({
           miniflare: {
             compatibilityDate: "2026-12-26",
             durableObjects: { CONTACT_GATE: { className: "ContactGate", useSQLite: true } },
-            bindings: { CONTACT_PROCESSOR_TOKEN: "a".repeat(64) },
+            bindings: { CONTACT_PROCESSOR_TOKEN: "a".repeat(64), CONTACT_GATE_KEY: "b".repeat(64) },
             outboundService: () => { throw new Error("Unexpected outbound request in a Worker test."); },
           },
         })],

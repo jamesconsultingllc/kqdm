@@ -33,7 +33,7 @@
   },
   // The People key is only installed on the private processor, never here.
   "secrets": {
-    "required": ["CHMEETINGS_API_KEY", "CONTACT_PROCESSOR_TOKEN"]
+    "required": ["CHMEETINGS_API_KEY", "CONTACT_PROCESSOR_TOKEN", "CONTACT_GATE_KEY"]
   },
   "observability": {
     "enabled": true

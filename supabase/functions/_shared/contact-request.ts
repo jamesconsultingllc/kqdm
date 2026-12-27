@@ -1,4 +1,6 @@
-export function isProcessorToken(value: string | undefined): value is string {
+export const PROFILE_WRITE_HEADER = "X-Contact-Profile-Write";
+
+export function isContactKey(value: string | undefined): value is string {
   return typeof value === "string" && /^[0-9a-f]{64}$/i.test(value);
 }
 

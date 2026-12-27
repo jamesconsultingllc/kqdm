@@ -44,6 +44,19 @@ describe("private contact processor", () => {
     expect(api).not.toHaveBeenCalled();
   });
 
+  it("reconciles using only a validated address and cannot create a profile in lookup-only mode", async () => {
+    const api = people().mockResolvedValueOnce(Response.json(page([`other.${email}`])));
+    const lookup = { lookupOnly: true, email: person.email };
+    for (const fields of [{ ...person, lookupOnly: true }, { ...lookup, email: "invalid" }, { ...lookup, message: "private" }]) {
+      expect((await handleIdentity(request(fields), credentials, api)).status).toBe(400);
+    }
+    const missing = await handleIdentity(request(lookup), credentials, api);
+    expect(missing.status).toBe(404);
+    expect(api).toHaveBeenCalledOnce();
+    expect(api.mock.calls[0][0].searchParams.get("email")).toBe(email);
+    expect(api.mock.calls[0][1].method).toBe("GET");
+  });
+
   it("leaves an exact normalized match on a later page untouched", async () => {
     const api = people()
       .mockResolvedValueOnce(Response.json(page(Array.from({ length: 25 }, (_, i) => `${i}${email}`), 1, 26)))

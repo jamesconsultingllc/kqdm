@@ -1,9 +1,9 @@
 import { contactSchema, type ContactInput } from "../src/lib/contact-schema";
-import { isProcessorToken, readBoundedJson } from "../supabase/functions/_shared/contact-request";
+import { isContactKey, readBoundedJson } from "../supabase/functions/_shared/contact-request";
 import { errorResponse, jsonResponse } from "./http";
 
 const LIVE_ORIGINS = ["https://www.kqdm.org", "https://kqdm.org", "https://kqdm.christine-james.workers.dev"];
-type ContactEnv = Pick<Env, "EMAIL" | "CONTACT_GATE" | "CONTACT_PROCESSOR_TOKEN">;
+type ContactEnv = Pick<Env, "EMAIL" | "CONTACT_GATE" | "CONTACT_GATE_KEY" | "CONTACT_PROCESSOR_TOKEN">;
 
 async function gateName(key: CryptoKey, value: string): Promise<string> {
   const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value));
@@ -37,14 +37,13 @@ export async function handleContact(request: Request, env: ContactEnv): Promise<
   if (trap) return success();
 
   const ip = request.headers.get("CF-Connecting-IP");
-  const token = env.CONTACT_PROCESSOR_TOKEN;
-  if (!ip || !isProcessorToken(token) || !env.CONTACT_GATE || !env.EMAIL) {
+  if (!ip || !isContactKey(env.CONTACT_PROCESSOR_TOKEN) || !isContactKey(env.CONTACT_GATE_KEY) || !env.CONTACT_GATE || !env.EMAIL) {
     console.error("Contact service is not configured.");
     return unavailable();
   }
   let stage = "admission";
   try {
-    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(token), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.CONTACT_GATE_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
     const source = env.CONTACT_GATE.getByName(await gateName(key, `ip:${ip}`));
     const person = env.CONTACT_GATE.getByName(await gateName(key, `email:${email}`));
     if (!await source.admit() || !await person.admit()) {

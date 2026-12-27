@@ -1,11 +1,13 @@
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { identitySchema, type ContactIdentity } from "../_shared/contact-identity.ts";
-import { isProcessorToken, readBoundedJson } from "../_shared/contact-request.ts";
+import { identitySchema } from "../_shared/contact-identity.ts";
+import { isContactKey, PROFILE_WRITE_HEADER, readBoundedJson } from "../_shared/contact-request.ts";
 
 const PEOPLE = "https://api.chmeetings.com/api/v1/people";
 const PAGE_SIZE = 25;
 const MAX_PAGES = 5;
+const lookupOnly = identitySchema.pick({ email: true }).extend({ lookupOnly: z.literal(true) });
+const profileRequest = identitySchema.or(lookupOnly);
 const count = z.union([z.number(), z.string().regex(/^\d+$/).transform(Number)]).pipe(z.int().nonnegative());
 const peoplePage = z.object({
   status_code: count,
@@ -16,11 +18,9 @@ const peoplePage = z.object({
 
 type PeopleFetch = (url: URL, options: RequestInit) => Promise<Response>;
 
-async function ensurePerson(person: ContactIdentity, apiKey: string, fetcher: PeopleFetch): Promise<void> {
-  const headers = { apikey: apiKey, Accept: "application/json" };
-  const options = { headers, signal: AbortSignal.timeout(12_000), redirect: "error" } as const;
+async function hasPerson(address: string, options: RequestInit, fetcher: PeopleFetch): Promise<boolean> {
   const url = new URL(PEOPLE);
-  url.searchParams.set("email", person.email);
+  url.searchParams.set("email", address);
   url.searchParams.set("page_size", String(PAGE_SIZE));
 
   // The provider's email filter is a substring match. Only a complete lookup permits creation.
@@ -40,12 +40,52 @@ async function ensurePerson(person: ContactIdentity, apiKey: string, fetcher: Pe
       throw new Error("Incomplete People response");
     }
     for (const { id, email } of data) {
-      if (email === person.email) return;
-      if (seen.has(id) || !email.includes(person.email)) throw new Error("Inconsistent People results");
+      if (email === address) return true;
+      if (seen.has(id) || !email.includes(address)) throw new Error("Inconsistent People results");
       seen.add(id);
     }
-    if (remaining > PAGE_SIZE) continue;
+    if (remaining <= PAGE_SIZE) return false;
+  }
+  throw new Error("People lookup exceeded page limit");
+}
 
+interface Credentials {
+  token: string | undefined;
+  peopleKey: string | undefined;
+}
+
+export async function handleIdentity(request: Request, { token, peopleKey }: Credentials, fetcher: PeopleFetch = fetch): Promise<Response> {
+  const respond = (status: number, write: "none" | "created" | "unknown" = "none") => new Response(null, {
+    status,
+    headers: { "Cache-Control": "no-store", [PROFILE_WRITE_HEADER]: write, ...(status === 405 ? { Allow: "POST" } : {}) },
+  });
+  if (request.method !== "POST") return respond(405);
+  if (!isContactKey(token) || !peopleKey?.trim()) {
+    console.error("Contact processor credentials are missing or invalid.");
+    return respond(503);
+  }
+  const supplied = request.headers.get("Authorization")?.match(/^Bearer ([0-9a-f]{64})$/i)?.[1];
+  const encoder = new TextEncoder();
+  if (!supplied || !timingSafeEqual(encoder.encode(supplied), encoder.encode(token))) return respond(401);
+
+  const body = await readBoundedJson(request);
+  if (body.status !== 200) return respond(body.status);
+  const parsed = profileRequest.safeParse(body.data);
+  if (!parsed.success) return respond(400);
+
+  const person = parsed.data;
+  const headers = { apikey: peopleKey, Accept: "application/json" };
+  const options = { headers, signal: AbortSignal.timeout(12_000), redirect: "error" } as const;
+  try {
+    if (await hasPerson(person.email, options, fetcher)) return respond(204);
+  } catch {
+    // Fetch errors and schema errors may include the email, private records or credentials.
+    console.error("Contact profile lookup failed.");
+    return respond(502);
+  }
+  if ("lookupOnly" in person) return respond(404);
+
+  try {
     const created = await fetcher(new URL(PEOPLE), {
       ...options,
       method: "POST",
@@ -59,42 +99,12 @@ async function ensurePerson(person: ContactIdentity, apiKey: string, fetcher: Pe
         do_not_text: true,
       }),
     });
-    if (created.status !== 201) throw new Error("People creation failed");
-    return;
-  }
-  throw new Error("People lookup exceeded page limit");
-}
-
-interface Credentials {
-  token: string | undefined;
-  peopleKey: string | undefined;
-}
-
-export async function handleIdentity(request: Request, { token, peopleKey }: Credentials, fetcher: PeopleFetch = fetch): Promise<Response> {
-  const respond = (status: number) => new Response(null, {
-    status,
-    headers: { "Cache-Control": "no-store", ...(status === 405 ? { Allow: "POST" } : {}) },
-  });
-  if (request.method !== "POST") return respond(405);
-  if (!isProcessorToken(token) || !peopleKey?.trim()) {
-    console.error("Contact processor credentials are missing or invalid.");
-    return respond(503);
-  }
-  const supplied = request.headers.get("Authorization")?.match(/^Bearer ([0-9a-f]{64})$/i)?.[1];
-  const encoder = new TextEncoder();
-  if (!supplied || !timingSafeEqual(encoder.encode(supplied), encoder.encode(token))) return respond(401);
-
-  const body = await readBoundedJson(request);
-  if (body.status !== 200) return respond(body.status);
-  const parsed = identitySchema.safeParse(body.data);
-  if (!parsed.success) return respond(400);
-
-  try {
-    await ensurePerson(parsed.data, peopleKey, fetcher);
-    return respond(204);
+    if (created.status === 201) return respond(204, "created");
+    // Only documented rejections rule out a late write.
+    console.error("Contact profile creation was not confirmed.");
+    return respond(502, [400, 401, 403, 429].includes(created.status) ? "none" : "unknown");
   } catch {
-    // Fetch errors and schema errors may include the email, private records or credentials.
-    console.error("Contact profile processing failed.");
-    return respond(502);
+    console.error("Contact profile creation result is unknown.");
+    return respond(502, "unknown");
   }
 }
