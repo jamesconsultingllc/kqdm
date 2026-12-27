@@ -114,7 +114,7 @@ describe("POST /api/contact", () => {
       expect(result.status).toBe(200);
       expect(await result.json()).toEqual({ ok: true });
       expect(methods()).toEqual(["GET", "POST"]);
-      expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ to: env.CONTACT_SEND_TO }));
+      expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ to: [env.CONTACT_SEND_TO] }));
     },
   );
 
@@ -207,8 +207,9 @@ describe("POST /api/contact", () => {
     expect(new URL(lookup.url).searchParams.get("email")).toBe(identity.email);
     expect(send).toHaveBeenCalledExactlyOnceWith({
       from: { name: "KQDM Website", email: "website@notify.kqdm.org" },
-      to: env.CONTACT_SEND_TO, replyTo: identity.email, subject: "New ministry contact message",
+      to: [env.CONTACT_SEND_TO], replyTo: identity.email, subject: "New ministry contact message",
       text: expect.stringContaining("Interested In: Prayer Request\n\nPrivate message"),
+      html: expect.stringContaining("Private message"),
     });
     expect(JSON.stringify(send.mock.calls)).not.toContain(token);
 
@@ -218,13 +219,20 @@ describe("POST /api/contact", () => {
     expect(send).toHaveBeenCalledOnce();
   });
 
+  it("sends one message to every address in a comma-separated CONTACT_SEND_TO list, without duplicates", async () => {
+    const { send } = services();
+    const config = { ...env, EMAIL: { send }, CONTACT_SEND_TO: " Info@Example.org , pastor@example.org,info@example.org " };
+    expect((await handleContact(post(), config)).status).toBe(200);
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ to: ["info@example.org", "pastor@example.org"] }));
+  });
+
   it("rejects a missing or invalid recipient before profile lookup or delivery without disclosing the setting", async () => {
     const { verify, people, send } = services();
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const config = { ...env, EMAIL: { send } };
     Reflect.deleteProperty(config, "CONTACT_SEND_TO");
     expect((await handleContact(post(), config)).status).toBe(503);
-    for (const value of ["", "  ", "invalid", "one@example.org,two@example.org", "one@example.org\r\nBcc: two@example.org"]) {
+    for (const value of ["", "  ", ",", "invalid", "one@example.org,invalid", "a@example.org,b@example.org,c@example.org,d@example.org,e@example.org,f@example.org", "one@example.org\r\nBcc: two@example.org"]) {
       const response = await handleContact(post(), { ...config, CONTACT_SEND_TO: value });
       expect(response.status).toBe(503);
       expect(await response.text()).not.toContain("@example.org");
@@ -249,9 +257,11 @@ describe("POST /api/contact", () => {
     people.mockImplementationOnce(async () => new Response("private", { status: 500 }));
     expect((await submit(post())).status).toBe(503);
     expect(send).not.toHaveBeenCalled();
-    send.mockRejectedValueOnce(new Error("Private message")).mockResolvedValueOnce({ messageId: "" });
+    send.mockRejectedValueOnce(Object.assign(new Error("Recipient visitor@example.org not allowed"), { code: "E_RECIPIENT_PLAN_RESTRICTED" }))
+      .mockResolvedValueOnce({ messageId: "" });
     const failure = await submit(post());
     expect(failure.status).toBe(503);
+    expect(JSON.stringify(log.mock.calls)).toContain("E_RECIPIENT_PLAN_RESTRICTED");
     expect(await failure.text()).not.toMatch(/private|visitor|profile|chmeetings/i);
     expect((await submit(post())).status).toBe(503);
     expect((await submit(post())).status).toBe(200);
@@ -292,7 +302,7 @@ describe("POST /api/contact", () => {
     expect(result.status).toBe(200);
     expect(await result.json()).toEqual({ ok: true });
     expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      to: env.CONTACT_SEND_TO, text: expect.stringContaining("ChMeetings profile not confirmed"),
+      to: [env.CONTACT_SEND_TO], text: expect.stringContaining("ChMeetings profile not confirmed"),
     }));
     visible = true;
     expect((await submit(post())).status).toBe(200);

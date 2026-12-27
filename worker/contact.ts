@@ -1,9 +1,13 @@
 import { z } from "zod";
-import { contactSchema, type ContactInput } from "../src/lib/contact-schema";
+import { contactSchema } from "../src/lib/contact-schema";
+import { ownerMessage } from "./contact-email";
 import { isContactKey, readBoundedJson } from "./json";
 import { errorResponse, jsonResponse } from "./http";
 
-const recipientSchema = z.email().max(254);
+// CONTACT_SEND_TO holds one address or a short comma-separated list. Each must be a verified Email Sending destination.
+const recipientSchema = z.string()
+  .transform((value) => [...new Set(value.split(",").map((address) => address.trim().toLowerCase()))])
+  .pipe(z.array(z.email().max(254)).min(1).max(5));
 type ContactEnv = Pick<Env, "EMAIL" | "CONTACT_SEND_TO" | "CONTACT_GATE" | "CONTACT_GATE_KEY" | "CHMEETINGS_API_KEY" | "TURNSTILE_SECRET"> & {
   CHMEETINGS_API: string;
   TURNSTILE_HOSTNAMES: string;
@@ -56,19 +60,6 @@ function approvedHost(entry: string, hostname: string): boolean {
 async function gateName(key: CryptoKey, value: string): Promise<string> {
   const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value));
   return btoa(String.fromCharCode(...new Uint8Array(digest)));
-}
-
-function ownerMessage(to: string, { firstName, lastName, email, phone, interests, message }: ContactInput, pending: boolean): EmailMessageBuilder {
-  const notice = pending
-    ? "ChMeetings profile not confirmed. Check for a delayed or archived record before adding this person manually.\n\n"
-    : "";
-  return {
-    from: { name: "KQDM Website", email: "website@notify.kqdm.org" },
-    to,
-    subject: "New ministry contact message",
-    replyTo: email,
-    text: `${notice}Name: ${firstName} ${lastName}\nEmail: ${email}\nPhone: ${phone || "Not provided"}\nInterested In: ${interests.join(", ")}\n\n${message}`,
-  };
 }
 
 export async function handleContact(request: Request, env: ContactEnv): Promise<Response> {
@@ -136,8 +127,11 @@ export async function handleContact(request: Request, env: ContactEnv): Promise<
       return unavailable();
     }
     return success();
-  } catch {
-    console.error({ event: "contact_failed", stage });
+  } catch (error) {
+    // Email Service errors carry a code such as E_RECIPIENT_PLAN_RESTRICTED; messages can contain addresses, so log only the code.
+    const code = error instanceof Error && "code" in error && typeof error.code === "string" && /^E_[A-Z_]{1,60}$/.test(error.code)
+      ? error.code : undefined;
+    console.error({ event: "contact_failed", stage, ...(code ? { code } : {}) });
     return unavailable();
   }
 }
