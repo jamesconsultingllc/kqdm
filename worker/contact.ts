@@ -1,22 +1,24 @@
+import { z } from "zod";
 import { contactSchema, type ContactInput } from "../src/lib/contact-schema";
 import { isContactKey, readBoundedJson } from "../supabase/functions/_shared/contact-request";
 import { errorResponse, jsonResponse } from "./http";
 
 const LIVE_ORIGINS = ["https://www.kqdm.org", "https://kqdm.org", "https://kqdm.christine-james.workers.dev"];
-type ContactEnv = Pick<Env, "EMAIL" | "CONTACT_GATE" | "CONTACT_GATE_KEY" | "CONTACT_PROCESSOR_TOKEN">;
+const recipientSchema = z.email().max(254);
+type ContactEnv = Pick<Env, "EMAIL" | "CONTACT_SEND_TO" | "CONTACT_GATE" | "CONTACT_GATE_KEY" | "CONTACT_PROCESSOR_TOKEN">;
 
 async function gateName(key: CryptoKey, value: string): Promise<string> {
   const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value));
   return btoa(String.fromCharCode(...new Uint8Array(digest)));
 }
 
-function ownerMessage({ firstName, lastName, email, phone, interests, message }: ContactInput, pending: boolean): EmailMessageBuilder {
+function ownerMessage(to: string, { firstName, lastName, email, phone, interests, message }: ContactInput, pending: boolean): EmailMessageBuilder {
   const notice = pending
     ? "ChMeetings profile not confirmed. Check for a delayed or archived record before adding this person manually.\n\n"
     : "";
   return {
     from: { name: "KQDM Website", email: "website@notify.kqdm.org" },
-    to: "info@kqdm.org",
+    to,
     subject: "New ministry contact message",
     replyTo: email,
     text: `${notice}Name: ${firstName} ${lastName}\nEmail: ${email}\nPhone: ${phone || "Not provided"}\nInterested In: ${interests.join(", ")}\n\n${message}`,
@@ -40,7 +42,8 @@ export async function handleContact(request: Request, env: ContactEnv): Promise<
   if (trap) return success();
 
   const ip = request.headers.get("CF-Connecting-IP");
-  if (!ip || !isContactKey(env.CONTACT_PROCESSOR_TOKEN) || !isContactKey(env.CONTACT_GATE_KEY) || !env.CONTACT_GATE || !env.EMAIL) {
+  const recipient = recipientSchema.safeParse(env.CONTACT_SEND_TO);
+  if (!recipient.success || !ip || !isContactKey(env.CONTACT_PROCESSOR_TOKEN) || !isContactKey(env.CONTACT_GATE_KEY) || !env.CONTACT_GATE || !env.EMAIL) {
     console.error("Contact service is not configured.");
     return unavailable();
   }
@@ -59,7 +62,7 @@ export async function handleContact(request: Request, env: ContactEnv): Promise<
       return unavailable();
     }
     stage = "email";
-    const result = await env.EMAIL.send(ownerMessage(input.data, profile === "pending"));
+    const result = await env.EMAIL.send(ownerMessage(recipient.data, input.data, profile === "pending"));
     if (!result?.messageId?.trim()) {
       console.error("Contact email was not acknowledged.");
       return unavailable();

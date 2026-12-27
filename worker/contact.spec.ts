@@ -69,7 +69,7 @@ describe("POST /api/contact", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("forwards only normalized identity and sends a plain text message only to the fixed inbox", async () => {
+  it("forwards only normalized identity and sends a plain text message only to the configured inbox", async () => {
     const { processor, send, submit } = services();
     const result = await submit(post({ ...form, email: " Visitor@EXAMPLE.org ", firstName: " Ana " }));
     expect(result.status).toBe(200);
@@ -83,9 +83,25 @@ describe("POST /api/contact", () => {
     expect(JSON.parse(String(options?.body))).toEqual(identity);
     expect(send).toHaveBeenCalledExactlyOnceWith({
       from: { name: "KQDM Website", email: "website@notify.kqdm.org" },
-      to: "info@kqdm.org", replyTo: identity.email, subject: "New ministry contact message",
+      to: env.CONTACT_SEND_TO, replyTo: identity.email, subject: "New ministry contact message",
       text: expect.stringContaining("Interested In: Prayer Request\n\nPrivate message"),
     });
+  });
+
+  it("rejects a missing or invalid recipient before profile lookup or delivery without disclosing the setting", async () => {
+    const { processor, send } = services();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const config = { ...env, EMAIL: { send } };
+    Reflect.deleteProperty(config, "CONTACT_SEND_TO");
+    expect((await handleContact(post(), config)).status).toBe(503);
+    for (const value of ["", "  ", "invalid", "one@example.org,two@example.org", "one@example.org\r\nBcc: two@example.org"]) {
+      const response = await handleContact(post(), { ...config, CONTACT_SEND_TO: value });
+      expect(response.status).toBe(503);
+      expect(await response.text()).not.toContain("@example.org");
+    }
+    expect(JSON.stringify(log.mock.calls)).not.toContain("@example.org");
+    expect(processor).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("fails closed on missing configuration, rejected processing or unacknowledged mail, and allows retry", async () => {
@@ -171,7 +187,7 @@ describe("POST /api/contact", () => {
     expect(result.status).toBe(200);
     expect(await result.json()).toEqual({ ok: true });
     expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      to: "info@kqdm.org", text: expect.stringContaining("ChMeetings profile not confirmed"),
+      to: env.CONTACT_SEND_TO, text: expect.stringContaining("ChMeetings profile not confirmed"),
     }));
     visible = true;
     expect((await submit(post())).status).toBe(200);

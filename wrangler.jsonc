@@ -18,10 +18,10 @@
       "migrations_dir": "migrations"
     }
   ],
+  // The Worker takes the sole recipient from CONTACT_SEND_TO, not a public address list.
   "send_email": [
     {
       "name": "EMAIL",
-      "allowed_destination_addresses": ["info@kqdm.org"],
       "allowed_sender_addresses": ["website@notify.kqdm.org"]
     }
   ],
@@ -33,7 +33,7 @@
   },
   // The People key is only installed on the private processor, never here.
   "secrets": {
-    "required": ["CHMEETINGS_API_KEY", "CONTACT_PROCESSOR_TOKEN", "CONTACT_GATE_KEY"]
+    "required": ["CHMEETINGS_API_KEY", "CONTACT_PROCESSOR_TOKEN", "CONTACT_GATE_KEY", "CONTACT_SEND_TO"]
   },
   "observability": {
     "enabled": true
