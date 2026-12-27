@@ -5,6 +5,7 @@ import { handleIdentity } from "../supabase/functions/submit-contact/handler";
 import { handleContact } from "./contact";
 
 const origin = "https://www.kqdm.org";
+const claimUrl = "https://kqdm.christine-james.workers.dev/api/contact/claim";
 const identity = { firstName: "Ana", lastName: "Rivera", email: "visitor@example.org", phone: "" };
 const form = { ...identity, interests: ["Prayer Request"], message: "Private message" };
 const headers = { "Content-Type": "application/json", Origin: origin, "CF-Connecting-IP": "192.0.2.10" };
@@ -27,10 +28,12 @@ const page = (data: { id: number; email: string }[]) => Response.json({
 function withPrivateProcessor() {
   const service = services();
   const people = vi.fn<(url: URL, options: RequestInit) => Promise<Response>>();
-  service.processor.mockImplementation((url, init) => handleIdentity(new Request(url, init), {
+  const claim = vi.fn((url: URL, init: RequestInit) => exports.default.fetch(new Request(url, init)));
+  const process = (request: Request) => handleIdentity(request, {
     token: env.CONTACT_PROCESSOR_TOKEN, peopleKey: "test-people-only",
-  }, people));
-  return { ...service, people };
+  }, (url, options) => url.href === claimUrl ? claim(url, options) : people(url, options));
+  service.processor.mockImplementation((url, init) => process(new Request(url, init)));
+  return { ...service, people, claim, process };
 }
 
 afterEach(async () => {
@@ -75,9 +78,8 @@ describe("POST /api/contact", () => {
     expect(processor).toHaveBeenCalledOnce();
     const [url, options] = processor.mock.calls[0];
     expect(String(url)).toMatch(/^https:\/\/[^/]+\/functions\/v1\/submit-contact$/);
-    expect(options).toMatchObject({
-      method: "POST", redirect: "error", headers: { Authorization: `Bearer ${env.CONTACT_PROCESSOR_TOKEN}` },
-    });
+    expect(options).toMatchObject({ method: "POST", redirect: "error" });
+    expect(new Headers(options?.headers).get("Authorization")).toBe(`Bearer ${env.CONTACT_PROCESSOR_TOKEN}`);
     expect(JSON.parse(String(options?.body))).toEqual(identity);
     expect(send).toHaveBeenCalledExactlyOnceWith({
       from: { name: "KQDM Website", email: "website@notify.kqdm.org" },
@@ -125,15 +127,44 @@ describe("POST /api/contact", () => {
     expect(send).toHaveBeenCalledTimes(2);
   });
 
+  it("allows a fresh attempt when the first request never reaches the processor and rejects its late claim", async () => {
+    const { people, processor, claim, send, submit } = withPrivateProcessor();
+    processor.mockRejectedValueOnce(new Error("Disconnected before delivery"));
+    expect((await submit(post())).status).toBe(503);
+    expect(people).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    const stale = new Headers(processor.mock.calls[0][1]?.headers).get("X-Contact-Create-Claim");
+    expect(stale).toBeTruthy();
+    const denied: number[] = [];
+    claim.mockImplementationOnce(async (url, init) => {
+      const late = await exports.default.fetch(claimUrl, { method: "POST", headers: { Authorization: `Bearer ${stale}` } });
+      denied.push(late.status);
+      const permission = await exports.default.fetch(new Request(url, init));
+      denied.push((await exports.default.fetch(new Request(url, init))).status);
+      return permission;
+    });
+    people.mockImplementationOnce(async () => page([]))
+      .mockImplementationOnce(async () => new Response(null, { status: 201 }));
+    expect((await submit(post())).status).toBe(200);
+    expect(people.mock.calls.map(([, options]) => options.method)).toEqual(["GET", "POST"]);
+    expect(send).toHaveBeenCalledOnce();
+    expect(denied).toEqual([403, 403]);
+    expect(claim).toHaveBeenCalledOnce();
+    expect((await exports.default.fetch(claimUrl, { method: "POST" })).status).toBe(403);
+  });
+
   it.each(["timeout", "upstream error", "lost processor response"])("only looks up a pending profile after %s", async (failure) => {
-    const { people, processor, send, submit } = withPrivateProcessor();
+    const { people, processor, send, submit, process } = withPrivateProcessor();
     let visible = false;
     people.mockImplementation(async (_, { method }) => {
       if (method === "GET") return page(visible ? [{ id: 1, email: identity.email }] : []);
       if (failure === "timeout") throw new DOMException("Timed out", "TimeoutError");
-      return new Response(null, { status: 500 });
+      return new Response(null, { status: failure === "lost processor response" ? 201 : 500 });
     });
-    if (failure === "lost processor response") processor.mockRejectedValueOnce(new Error("Disconnected"));
+    if (failure === "lost processor response") processor.mockImplementationOnce(async (url, init) => {
+      await process(new Request(url, init));
+      throw new Error("Disconnected after creation");
+    });
 
     expect((await submit(post())).status).toBe(503);
     const retry = post({ ...form, email: " VISITOR@example.org " }, { "CF-Connecting-IP": "192.0.2.12" });
@@ -141,9 +172,7 @@ describe("POST /api/contact", () => {
     expect(send).not.toHaveBeenCalled();
     visible = true;
     expect((await submit(post())).status).toBe(200);
-    expect(people.mock.calls.map(([, options]) => options.method)).toEqual(
-      failure === "lost processor response" ? ["GET", "GET"] : ["GET", "POST", "GET", "GET"],
-    );
+    expect(people.mock.calls.map(([, options]) => options.method)).toEqual(["GET", "POST", "GET", "GET"]);
     expect(send).toHaveBeenCalledOnce();
   });
 

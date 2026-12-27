@@ -6,9 +6,10 @@ import { readBoundedJson } from "../_shared/contact-request";
 const credentials = { token: "a".repeat(64), peopleKey: "test-people-only" };
 const person = { firstName: " Ana ", lastName: " Rivera ", email: " Visitor+1@Example.org ", phone: "" };
 const email = "visitor+1@example.org";
+const claim = `${"c".repeat(64)}.${crypto.randomUUID()}`;
 const request = (fields: object, token = credentials.token) => new Request("https://processor.example/submit-contact", {
   method: "POST",
-  headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+  headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "X-Contact-Create-Claim": claim },
   body: JSON.stringify(fields),
 });
 const page = (emails: string[], number = 1, total = emails.length) => ({
@@ -76,17 +77,36 @@ describe("private contact processor", () => {
   it.each(["", "+1 (555) 0100"])("creates only an unsubscribed profile for a substring non-match, phone '%s'", async (phone) => {
     const api = people()
       .mockResolvedValueOnce(Response.json(page([`other.${email}`])))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(new Response(null, { status: 201 }));
     const response = await handleIdentity(request({ ...person, phone }), credentials, api);
     expect(response.status).toBe(204);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
-    const [url, options] = api.mock.calls[1];
+    const [gate, authorization] = api.mock.calls[1];
+    expect(gate.href).toBe("https://kqdm.christine-james.workers.dev/api/contact/claim");
+    expect(authorization.headers).toEqual({ Authorization: `Bearer ${claim}` });
+    expect(authorization.body).toBeUndefined();
+    expect(authorization.redirect).toBe("error");
+    const [url, options] = api.mock.calls[2];
     expect(url.href).toBe("https://api.chmeetings.com/api/v1/people");
     expect(options).toMatchObject({ method: "POST", redirect: "error", headers: { apikey: credentials.peopleKey } });
     expect(JSON.parse(String(options.body))).toEqual({
       first_name: "Ana", last_name: "Rivera", email, ...(phone ? { mobile: phone } : {}),
       do_not_email: true, do_not_text: true,
     });
+  });
+
+  it("requires a one-time grant from the address gate before creating a person", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const missing = request(person);
+    missing.headers.delete("X-Contact-Create-Claim");
+    const api = people().mockImplementation(async () => Response.json(page([])));
+    expect((await handleIdentity(missing, credentials, api)).status).toBe(400);
+    expect(api).not.toHaveBeenCalled();
+    api.mockResolvedValueOnce(Response.json(page([]))).mockResolvedValueOnce(new Response(null, { status: 403 }));
+    expect((await handleIdentity(request(person), credentials, api)).status).toBe(502);
+    expect(api).toHaveBeenCalledTimes(2);
+    expect(api.mock.calls[1][0].pathname).toBe("/api/contact/claim");
   });
 
   it("does not create a person on failed, ambiguous, truncated or inconsistent lookup", async () => {
@@ -127,9 +147,11 @@ describe("private contact processor", () => {
     ));
     expect((await handleIdentity(request(person), credentials, tooMany)).status).toBe(502);
     expect(tooMany).toHaveBeenCalledTimes(5);
-    const failed = people().mockResolvedValueOnce(Response.json(page([]))).mockResolvedValueOnce(new Response(null, { status: 403 }));
+    const failed = people().mockResolvedValueOnce(Response.json(page([])))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 403 }));
     expect((await handleIdentity(request(person), credentials, failed)).status).toBe(502);
-    expect(failed).toHaveBeenCalledTimes(2);
+    expect(failed).toHaveBeenCalledTimes(3);
   });
 });
 

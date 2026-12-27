@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { identitySchema } from "../_shared/contact-identity.ts";
-import { isContactKey, PROFILE_WRITE_HEADER, readBoundedJson } from "../_shared/contact-request.ts";
+import { CREATE_CLAIM, CREATE_CLAIM_HEADER, CREATE_CLAIM_URL, isContactKey, PROFILE_WRITE_HEADER, readBoundedJson } from "../_shared/contact-request.ts";
 
 const PEOPLE = "https://api.chmeetings.com/api/v1/people";
 const PAGE_SIZE = 25;
@@ -16,9 +16,9 @@ const peoplePage = z.object({
   data: z.array(z.object({ id: count, email: z.string().trim().toLowerCase().pipe(z.email()) })),
 });
 
-type PeopleFetch = (url: URL, options: RequestInit) => Promise<Response>;
+type Fetcher = (url: URL, options: RequestInit) => Promise<Response>;
 
-async function hasPerson(address: string, options: RequestInit, fetcher: PeopleFetch): Promise<boolean> {
+async function hasPerson(address: string, options: RequestInit, fetcher: Fetcher): Promise<boolean> {
   const url = new URL(PEOPLE);
   url.searchParams.set("email", address);
   url.searchParams.set("page_size", String(PAGE_SIZE));
@@ -54,7 +54,7 @@ interface Credentials {
   peopleKey: string | undefined;
 }
 
-export async function handleIdentity(request: Request, { token, peopleKey }: Credentials, fetcher: PeopleFetch = fetch): Promise<Response> {
+export async function handleIdentity(request: Request, { token, peopleKey }: Credentials, fetcher: Fetcher = fetch): Promise<Response> {
   const respond = (status: number, write: "none" | "created" | "unknown" = "none") => new Response(null, {
     status,
     headers: { "Cache-Control": "no-store", [PROFILE_WRITE_HEADER]: write, ...(status === 405 ? { Allow: "POST" } : {}) },
@@ -74,6 +74,8 @@ export async function handleIdentity(request: Request, { token, peopleKey }: Cre
   if (!parsed.success) return respond(400);
 
   const person = parsed.data;
+  const claim = request.headers.get(CREATE_CLAIM_HEADER) ?? "";
+  if (!("lookupOnly" in person) && !CREATE_CLAIM.test(claim)) return respond(400);
   const headers = { apikey: peopleKey, Accept: "application/json" };
   const options = { headers, signal: AbortSignal.timeout(12_000), redirect: "error" } as const;
   try {
@@ -84,6 +86,20 @@ export async function handleIdentity(request: Request, { token, peopleKey }: Cre
     return respond(502);
   }
   if ("lookupOnly" in person) return respond(404);
+
+  // Never send identity or either service credential back to the gate. A stale attempt cannot write.
+  try {
+    const permission = await fetcher(new URL(CREATE_CLAIM_URL), {
+      method: "POST",
+      headers: { Authorization: `Bearer ${claim}` },
+      signal: options.signal,
+      redirect: "error",
+    });
+    if (permission.status !== 204) return respond(502);
+  } catch {
+    console.error("Contact creation claim failed.");
+    return respond(502);
+  }
 
   try {
     const created = await fetcher(new URL(PEOPLE), {

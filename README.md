@@ -2,7 +2,7 @@
 
 The KQDM website helps people find a church family and support its ministry. The giving metric is monthly donations completed on the church's Zeffy giving page from the site.
 
-React Router shares one navigation and footer across public pages. Vite builds the site, and the Cloudflare Worker serves `dist/` and the two same-origin API routes.
+React Router shares one navigation and footer across public pages. Vite builds the site, and the Cloudflare Worker serves `dist/`, the two same-origin site APIs and a private profile-creation callback.
 
 ## Development
 
@@ -43,7 +43,9 @@ deno check --no-lock --node-modules-dir=none --config supabase/functions/submit-
 
 Success means Cloudflare accepted the email, not that it reached the inbox. On failure the form keeps entries for a manual retry. Overlapping submissions for the same address share the profile operation, not the email. If the church enables Join Date, ChMeetings defaults a new person's date to today and its API cannot clear it.
 
-ChMeetings has no atomic create-if-absent operation. Before a possible write the address gate records a flag. A failed lookup or a definite rejection reported by the processor lets a new submission try again. After a creation or an uncertain result (including a lost processor response), retries only look up the address until an exact match is visible. The flag survives restarts and does not expire with the rate limit. If the profile never appears, the visitor can use phone or email. Staff must reconcile the pending operation in ChMeetings before the form can succeed for that address. External writers can still race the original lookup.
+ChMeetings has no atomic create-if-absent operation. After a complete lookup finds no match, the processor must redeem a single-use claim at the production Worker's `/api/contact/claim` endpoint. This callback carries only the opaque address-gate ID and a random per-attempt value, not contact fields or reusable credentials. The gate records a pending flag **before** allowing the create. Unused claims expire when the processor call ends or the gate restarts. A request lost before the claim, a failed lookup or a definite rejection can be retried.
+
+After an acknowledged or uncertain create (including a lost response after the claim), retries only look up the address until an exact match is visible. The flag survives restarts and does not expire with the rate limit. If the profile never appears, the visitor can use phone or email. Staff must reconcile the pending operation in ChMeetings before the form can succeed for that address. External writers can still race the original lookup.
 
 Local and Preview origins cannot submit to live services. Use the tests for the full contact flow. Do not use real visitor data, production credentials or remote bindings in tests.
 
@@ -60,7 +62,7 @@ Use a 16:9 landscape JPG, ideally 1920 × 1080 px. See the [event image prompt a
 Use the platform secret stores, not the repository, browser bundle, shell arguments or logs.
 
 1. Generate two independent random 32-byte values encoded as 64 hex characters. Set `CONTACT_PROCESSOR_TOKEN` in both the private function and the production Worker. Set `CONTACT_GATE_KEY` only on the production Worker. Keep this naming key stable across bearer rotations: changing it selects new objects and loses access to pending flags. Set a separate parent-church `CHMEETINGS_PEOPLE_API_KEY` with `people:write` (includes read) **only** in the private function. A ministry-only key cannot create people. Do not grant delete or master access.
-2. Deploy the private function, its shared modules and its Deno import map before enabling the Worker. Deploy the revised handler and `supabase/config.toml` together: the handler requires its own bearer token before reading input instead of accepting a browser JWT. Never disable gateway verification on the old handler.
+2. Deploy the private function, its shared modules and its Deno import map before enabling the Worker. Deploy the revised handler and `supabase/config.toml` together: the handler requires its own bearer token before reading input instead of accepting a browser JWT. Never disable gateway verification on the old handler. Keep the production Worker reachable from the processor at the fixed HTTPS `CREATE_CLAIM_URL` in `supabase/functions/_shared/contact-request.ts`. Do not redirect that URL to a Preview or another service. If it is unavailable the processor must not create profiles.
 3. Set the Worker's Events-only `CHMEETINGS_API_KEY`. Apply the Events cache migration to the intended production and Preview D1 databases separately. Do not rewrite applied contact migrations or expose historical submissions. The current contact flow does not use those tables.
 4. Verify the `notify.kqdm.org` sending domain, ministry inbox and restricted `EMAIL` binding. The `kqdm` Worker uses SQLite-backed `ContactGate` objects. `public/_headers` restricts browser API calls to the same origin.
 
