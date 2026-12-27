@@ -26,10 +26,14 @@
     }
   ],
   "exports": {
-    "ContactGate": { "type": "durable-object", "storage": "sqlite" }
+    "ContactGate": { "type": "durable-object", "storage": "sqlite" },
+    "EventsRefresh": { "type": "durable-object", "storage": "sqlite" }
   },
   "durable_objects": {
-    "bindings": [{ "name": "CONTACT_GATE", "class_name": "ContactGate" }]
+    "bindings": [
+      { "name": "CONTACT_GATE", "class_name": "ContactGate" },
+      { "name": "EVENTS_REFRESH", "class_name": "EventsRefresh" }
+    ]
   },
   "vars": {
     "CHMEETINGS_API": "https://api.chmeetings.com/api/v1",
@@ -51,7 +55,7 @@
         "required": ["CHMEETINGS_API_KEY", "CONTACT_GATE_KEY", "CONTACT_SEND_TO", "TURNSTILE_SECRET"]
       },
       "durable_objects": {
-        "bindings": [{ "name": "CONTACT_GATE", "class_name": "ContactGate" }]
+        "bindings": [{ "name": "CONTACT_GATE", "class_name": "ContactGate" }, { "name": "EVENTS_REFRESH", "class_name": "EventsRefresh" }]
       },
       // Only the mail binding is remote. Use a controlled test inbox for CONTACT_SEND_TO.
       "send_email": [
@@ -78,7 +82,7 @@
       "TURNSTILE_HOSTNAMES": "feature-fix-cf-build-update-packages-kqdm.christine-james.workers.dev"
     },
     "durable_objects": {
-      "bindings": [{ "name": "CONTACT_GATE", "class_name": "ContactGate" }]
+      "bindings": [{ "name": "CONTACT_GATE", "class_name": "ContactGate" }, { "name": "EVENTS_REFRESH", "class_name": "EventsRefresh" }]
     },
     "send_email": [
       { "name": "EMAIL", "allowed_sender_addresses": ["website@notify.kqdm.org"] }

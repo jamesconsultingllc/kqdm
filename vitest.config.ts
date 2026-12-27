@@ -23,7 +23,11 @@ export default defineConfig({
           // No Wrangler config here: tests must never load a developer's credentials.
           miniflare: {
             compatibilityDate: "2026-12-26",
-            durableObjects: { CONTACT_GATE: { className: "ContactGate", useSQLite: true } },
+            durableObjects: {
+              CONTACT_GATE: { className: "ContactGate", useSQLite: true },
+              EVENTS_REFRESH: { className: "EventsRefresh", useSQLite: true },
+            },
+            d1Databases: ["DB"],
             bindings: {
               CHMEETINGS_API: "https://crm.example.org/testing/v1/",
               CHMEETINGS_API_KEY: "test-key",

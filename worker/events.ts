@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { churchToday, type PublicEvent, type PublicEventsResponse } from "../src/lib/public-events";
-import { ChMeetings } from "./chmeetings";
+import { ChMeetings, type Fetcher } from "./chmeetings";
+import type { EventsRefresh } from "./events-refresh";
 import { readBoundedJson } from "./json";
 import { errorResponse, jsonResponse } from "./http";
 
@@ -60,11 +61,14 @@ type ChmRecurrence = z.input<typeof recurrence>;
 type ChmEvent = z.infer<typeof eventSchema>;
 type ChmOccurrence = z.infer<typeof occurrenceSchema>;
 
-type Fetcher = (input: string, init: RequestInit) => Promise<Response>;
+export type EventsEnv = {
+  DB: D1Database;
+  CHMEETINGS_API: string;
+  CHMEETINGS_API_KEY?: string;
+  EVENTS_REFRESH?: DurableObjectNamespace<EventsRefresh>;
+};
 
-export type EventsEnv = { DB: D1Database; CHMEETINGS_API: string; CHMEETINGS_API_KEY?: string };
-
-export type EventsDeps = { fetcher?: Fetcher; now?: () => Date };
+export type EventsDeps = { fetcher?: Fetcher; now?: () => Date; refresh?: () => Promise<string | null> };
 
 class UpstreamError extends Error {
   constructor(readonly status: number) {
@@ -321,6 +325,31 @@ async function writeCache(db: D1Database, body: string, fetchedAt: number): Prom
   }
 }
 
+// ---------- Refresh ----------
+
+// EventsRefresh runs this for every isolate, so concurrent visitors share one set of ChMeetings calls.
+// It rechecks the cache first because another caller may have just refreshed it. Returns null on failure.
+export async function refreshPublicEvents(env: EventsEnv, deps: EventsDeps = {}): Promise<string | null> {
+  const now = deps.now?.() ?? new Date();
+  const cached = await readCache(env.DB);
+  const age = cached ? now.getTime() - cached.fetched_at : Infinity;
+  if (cached && age >= 0 && age < FRESH_FOR_MS) return cached.body;
+  if (!env.CHMEETINGS_API_KEY) {
+    console.error("CHMEETINGS_API_KEY is not set.");
+    return null;
+  }
+  try {
+    const api = new ChMeetings(env.CHMEETINGS_API, env.CHMEETINGS_API_KEY, deps.fetcher);
+    const events = await loadPublicEvents(api, churchToday(now));
+    const body = JSON.stringify({ events, updatedAt: now.toISOString() } satisfies PublicEventsResponse);
+    await writeCache(env.DB, body, now.getTime());
+    return body;
+  } catch (error) {
+    console.error("Refreshing events from ChMeetings failed:", errorLabel(error));
+    return null;
+  }
+}
+
 // ---------- Handler ----------
 
 export async function handleEvents(request: Request, env: EventsEnv, deps: EventsDeps = {}): Promise<Response> {
@@ -328,7 +357,6 @@ export async function handleEvents(request: Request, env: EventsEnv, deps: Event
     return errorResponse(request, 405, "Method not allowed.", { Allow: "GET, HEAD" });
   }
   const now = deps.now?.() ?? new Date();
-  const fetcher: Fetcher = deps.fetcher ?? ((input, init) => fetch(input, init));
   const success = (body: string, cacheControl = BROWSER_CACHE) => jsonResponse(request, body, 200, { "Cache-Control": cacheControl });
   const unavailable = () => errorResponse(request, 503, "Events are unavailable right now.");
 
@@ -338,19 +366,14 @@ export async function handleEvents(request: Request, env: EventsEnv, deps: Event
   // A formerly public event may have been canceled or made private since the last refresh.
   const fallback = () => cached && age >= 0 && age <= MAX_CACHE_AGE_MS ? success(cached.body, "no-store") : unavailable();
 
-  if (!env.CHMEETINGS_API_KEY) {
-    console.error("CHMEETINGS_API_KEY is not set.");
-    return fallback();
-  }
-
   try {
-    const api = new ChMeetings(env.CHMEETINGS_API, env.CHMEETINGS_API_KEY, fetcher);
-    const events = await loadPublicEvents(api, churchToday(now));
-    const body = JSON.stringify({ events, updatedAt: now.toISOString() } satisfies PublicEventsResponse);
-    await writeCache(env.DB, body, now.getTime());
-    return success(body);
-  } catch (error) {
-    console.error("Refreshing events from ChMeetings failed:", errorLabel(error));
+    const refresh = deps.refresh ?? (() => {
+      if (!env.EVENTS_REFRESH) throw new Error("EVENTS_REFRESH is not bound");
+      return env.EVENTS_REFRESH.getByName("public-events").refresh();
+    });
+    const body = await refresh();
+    return body === null ? fallback() : success(body);
+  } catch {
     return fallback();
   }
 }

@@ -3,6 +3,7 @@ import { handleEvents } from "./events";
 import { errorResponse } from "./http";
 
 export { ContactGate } from "./contact-gate";
+export { EventsRefresh } from "./events-refresh";
 
 export default {
   async fetch(request, env): Promise<Response> {

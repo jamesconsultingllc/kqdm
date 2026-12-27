@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { describeRecurrence, handleEvents, safeImageUrl, type EventsEnv } from "./events";
+import { describeRecurrence, handleEvents, refreshPublicEvents, safeImageUrl, type EventsDeps, type EventsEnv } from "./events";
 
 // 9 PM on Dec 27 in Arlington, Texas, which is already Dec 28 in UTC.
 const NOW = new Date("2026-12-28T03:00:00Z");
@@ -28,6 +28,10 @@ class FakeDb {
 const envWith = (db: FakeDb): EventsEnv => ({
   DB: db as unknown as D1Database, CHMEETINGS_API: "https://crm.example.org/api/v1/", CHMEETINGS_API_KEY: "test-key",
 });
+
+// Runs the shared refresh in-process; production routes it through the EventsRefresh Durable Object.
+const serve = (request: Request, env: EventsEnv, deps: EventsDeps) =>
+  handleEvents(request, env, { ...deps, refresh: () => refreshPublicEvents(env, deps) });
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
@@ -83,7 +87,7 @@ describe("GET /api/events", () => {
   it("returns only public, upcoming, non-weekly events, with the next date of a repeating event", async () => {
     const db = new FakeDb();
     const fetcher = chmeetings();
-    const response = await handleEvents(get(), envWith(db), { fetcher, now: () => NOW });
+    const response = await serve(get(), envWith(db), { fetcher, now: () => NOW });
 
     expect(response.status).toBe(200);
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
@@ -116,7 +120,7 @@ describe("GET /api/events", () => {
     const db = new FakeDb();
     db.row = { body: JSON.stringify({ events: [], updatedAt: "cached" }), fetched_at: NOW.getTime() - 60_000 };
     const fetcher = chmeetings();
-    const response = await handleEvents(get(), envWith(db), { fetcher, now: () => NOW });
+    const response = await serve(get(), envWith(db), { fetcher, now: () => NOW });
 
     expect(await response.json()).toEqual({ events: [], updatedAt: "cached" });
     expect(fetcher).not.toHaveBeenCalled();
@@ -125,12 +129,12 @@ describe("GET /api/events", () => {
   it("falls back to the last good copy when ChMeetings fails, and to 503 without one", async () => {
     const db = new FakeDb();
     db.row = { body: JSON.stringify({ events: [], updatedAt: "stale" }), fetched_at: NOW.getTime() - 60 * 60_000 };
-    const stale = await handleEvents(get(), envWith(db), { fetcher: chmeetings(429), now: () => NOW });
+    const stale = await serve(get(), envWith(db), { fetcher: chmeetings(429), now: () => NOW });
     expect(stale.status).toBe(200);
     expect(stale.headers.get("Cache-Control")).toBe("no-store");
     expect(await stale.json()).toEqual({ events: [], updatedAt: "stale" });
 
-    const empty = await handleEvents(get(), envWith(new FakeDb()), { fetcher: chmeetings(500), now: () => NOW });
+    const empty = await serve(get(), envWith(new FakeDb()), { fetcher: chmeetings(500), now: () => NOW });
     expect(empty.status).toBe(503);
     expect(empty.headers.get("Cache-Control")).toBe("no-store");
   });
@@ -140,7 +144,7 @@ describe("GET /api/events", () => {
     db.row = { body: JSON.stringify({ events: [{ title: "Removed event" }] }), fetched_at: NOW.getTime() - age };
     const env = envWith(db);
     for (const key of [env.CHMEETINGS_API_KEY, undefined]) {
-      const response = await handleEvents(get(), { ...env, CHMEETINGS_API_KEY: key }, { fetcher: chmeetings(503), now: () => NOW });
+      const response = await serve(get(), { ...env, CHMEETINGS_API_KEY: key }, { fetcher: chmeetings(503), now: () => NOW });
       expect(response.status).toBe(503);
       expect(response.headers.get("Cache-Control")).toBe("no-store");
       expect(await response.text()).not.toContain("Removed event");
@@ -157,7 +161,7 @@ describe("GET /api/events", () => {
         data: page === 1 ? events : [{ ...events[0], id: 101, start_date: "2026-12-30" }],
       });
     };
-    const response = await handleEvents(get(), envWith(db), { fetcher, now: () => NOW });
+    const response = await serve(get(), envWith(db), { fetcher, now: () => NOW });
     const { events: listed } = await response.json() as { events: { id: string }[] };
     expect(listed).toHaveLength(101);
     expect(listed[0].id).toBe("101");
@@ -186,7 +190,7 @@ describe("GET /api/events", () => {
             ({ ...upstreamEvents[0], id: (scenario === "repeated event" ? 0 : offset) + i + 1 })),
         });
       });
-      const response = await handleEvents(get(), envWith(db), { fetcher, now: () => NOW });
+      const response = await serve(get(), envWith(db), { fetcher, now: () => NOW });
       expect(await response.json(), scenario).toEqual(cached);
       expect(db.writes).toBe(0);
       expect(fetcher.mock.calls.length).toBeLessThanOrEqual(5);
@@ -202,20 +206,20 @@ describe("GET /api/events", () => {
       { errors: ["upstream failure"], data: [] },
       { paging: { page: 1, page_size: 100, total_count: 1 }, data: [] },
     ]) {
-      const response = await handleEvents(get(), envWith(db), { now: () => NOW, fetcher: async () => json(body) });
+      const response = await serve(get(), envWith(db), { now: () => NOW, fetcher: async () => json(body) });
       expect(await response.json()).toEqual(cached);
       expect(db.writes).toBe(0);
     }
     const fetcher = async (url: string) => json(url.includes("/occurrences")
       ? { status_code: 500, data: null } : { data: upstreamEvents });
-    const stale = await handleEvents(get(), envWith(db), { fetcher, now: () => NOW });
+    const stale = await serve(get(), envWith(db), { fetcher, now: () => NOW });
     expect(await stale.json()).toEqual(cached);
     expect(db.writes).toBe(0);
-    const unavailable = await handleEvents(get(), envWith(new FakeDb()), { fetcher, now: () => NOW });
+    const unavailable = await serve(get(), envWith(new FakeDb()), { fetcher, now: () => NOW });
     expect(unavailable.status).toBe(503);
     expect(unavailable.headers.get("Cache-Control")).toBe("no-store");
 
-    const empty = await handleEvents(get(), envWith(db), {
+    const empty = await serve(get(), envWith(db), {
       now: () => NOW, fetcher: async () => json({ status_code: "200", errors: null, data: [] }),
     });
     expect(await empty.json()).toEqual({ events: [], updatedAt: NOW.toISOString() });
@@ -232,7 +236,7 @@ describe("GET /api/events", () => {
         { ...upstreamEvents[0], id: 3, start_date: "2027-07-01" },
         upstreamEvents[6],
       ] }));
-    const response = await handleEvents(get(), envWith(db), {
+    const response = await serve(get(), envWith(db), {
       fetcher, now: () => new Date("2026-12-31T18:00:00Z"),
     });
     for (const [url] of fetcher.mock.calls) expect(new URL(url).searchParams.get("to")).toBe("2027-06-30");
@@ -245,7 +249,7 @@ describe("GET /api/events", () => {
     const fetcher = async (url: string) => json({ data: url.includes("/occurrences")
       ? [{ start: "2027-01-09T00:00:00", end: "2027-01-10T00:00:00" }]
       : [{ ...upstreamEvents[6], schedule: { all_day: true, duration_days: "1" } }] });
-    const response = await handleEvents(get(), envWith(new FakeDb()), { fetcher, now: () => NOW });
+    const response = await serve(get(), envWith(new FakeDb()), { fetcher, now: () => NOW });
     expect(await response.json()).toMatchObject({
       events: [{ date: "2027-01-09", endDate: "2027-01-10", startTime: null, endTime: null }],
     });
@@ -260,7 +264,7 @@ describe("GET /api/events", () => {
         { ...upstreamEvents[6], id: 8, schedule: { all_day: true, duration_days: 2 } },
       ] });
     };
-    const response = await handleEvents(get(), envWith(new FakeDb()), { fetcher, now: () => NOW });
+    const response = await serve(get(), envWith(new FakeDb()), { fetcher, now: () => NOW });
     expect(await response.json()).toMatchObject({
       events: [
         { date: "2026-12-26", endDate: "2026-12-27", startTime: "23:00", endTime: "01:30" },
@@ -271,13 +275,13 @@ describe("GET /api/events", () => {
 
   it("does not call ChMeetings when the API key is missing", async () => {
     const fetcher = chmeetings();
-    const response = await handleEvents(get(), { ...envWith(new FakeDb()), CHMEETINGS_API_KEY: undefined }, { fetcher, now: () => NOW });
+    const response = await serve(get(), { ...envWith(new FakeDb()), CHMEETINGS_API_KEY: undefined }, { fetcher, now: () => NOW });
     expect(response.status).toBe(503);
     expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("allows only GET and HEAD", async () => {
-    const response = await handleEvents(get("POST"), envWith(new FakeDb()), { fetcher: chmeetings(), now: () => NOW });
+    const response = await serve(get("POST"), envWith(new FakeDb()), { fetcher: chmeetings(), now: () => NOW });
     expect(response.status).toBe(405);
     expect(response.headers.get("Allow")).toBe("GET, HEAD");
   });
