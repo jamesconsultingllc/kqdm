@@ -1,0 +1,108 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kqdm",
+  // Handles /api/* only; every other request is served from the static build in dist/.
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-26",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "kqdm",
+      "database_id": "eb710ccd-59c6-4a3b-be45-a746e3eda2fc",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // The Worker takes the sole recipient from CONTACT_SEND_TO, not a public address list.
+  "send_email": [
+    {
+      "name": "EMAIL",
+      "allowed_sender_addresses": ["website@notify.kqdm.org"]
+    }
+  ],
+  "exports": {
+    "ContactGate": { "type": "durable-object", "storage": "sqlite" },
+    "EventsRefresh": { "type": "durable-object", "storage": "sqlite" }
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "CONTACT_GATE", "class_name": "ContactGate" },
+      { "name": "EVENTS_REFRESH", "class_name": "EventsRefresh" }
+    ]
+  },
+  "vars": {
+    "CHMEETINGS_API": "https://api.chmeetings.com/api/v1",
+    "TURNSTILE_HOSTNAMES": "www.kqdm.org,kqdm.org,kqdm.christine-james.workers.dev"
+  },
+  // CHMEETINGS_API_KEY serves Events and People. It needs people:write at the parent church to create people.
+  "secrets": {
+    "required": ["CHMEETINGS_API_KEY", "CONTACT_GATE_KEY", "CONTACT_SEND_TO", "TURNSTILE_SECRET"]
+  },
+  "env": {
+    "development": {
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": {
+        "CHMEETINGS_API": "https://api.chmeetings.com/api/v1",
+        "TURNSTILE_HOSTNAMES": "*"
+      },
+      "secrets": {
+        "required": ["CHMEETINGS_API_KEY", "CONTACT_GATE_KEY", "CONTACT_SEND_TO", "TURNSTILE_SECRET"]
+      },
+      "durable_objects": {
+        "bindings": [{ "name": "CONTACT_GATE", "class_name": "ContactGate" }, { "name": "EVENTS_REFRESH", "class_name": "EventsRefresh" }]
+      },
+      // Only the mail binding is remote. Use a controlled test inbox for CONTACT_SEND_TO.
+      "send_email": [
+        { "name": "EMAIL", "remote": true, "allowed_sender_addresses": ["website@notify.kqdm.org"] }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "kqdm",
+          "database_id": "eb710ccd-59c6-4a3b-be45-a746e3eda2fc",
+          "migrations_dir": "migrations"
+        }
+      ]
+    }
+  },
+  "observability": {
+    "enabled": true
+  },
+  // Used by `wrangler preview`, which Workers Builds runs for non-production branches.
+  // Only Preview URLs under previews.kqdm.org can submit; the widget's kqdm.org entry covers its subdomains.
+  // Previews get secrets from Previews Base when created.
+  "previews": {
+    "vars": {
+      "CHMEETINGS_API": "https://api.chmeetings.com/api/v1",
+      "TURNSTILE_HOSTNAMES": "*.previews.kqdm.org"
+    },
+    "durable_objects": {
+      "bindings": [{ "name": "CONTACT_GATE", "class_name": "ContactGate" }, { "name": "EVENTS_REFRESH", "class_name": "EventsRefresh" }]
+    },
+    "send_email": [
+      { "name": "EMAIL", "allowed_sender_addresses": ["website@notify.kqdm.org"] }
+    ],
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "kqdm-preview",
+        "database_id": "a8d05df4-bc5a-47ff-bf61-fab3ee2a3ff7",
+        "migrations_dir": "migrations"
+      }
+    ]
+  },
+  // Production is served at https://kqdm.<account>.workers.dev until kqdm.org is routed to this Worker.
+  "workers_dev": true,
+  // Serve each preview at https://<branch>-kqdm.<account>.workers.dev
+  "preview_urls": true,
+  // Preview-only custom domain: each Preview is also served at https://<branch>.previews.kqdm.org
+  "routes": [
+    { "pattern": "previews.kqdm.org", "custom_domain": true, "previews_enabled": true, "enabled": false }
+  ]
+}

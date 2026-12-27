@@ -9,6 +9,9 @@ import SiteLayout from "@/components/SiteLayout";
 import About from "./pages/About";
 import Services from "./pages/Services";
 import Events from "./pages/Events";
+import Contact from "./pages/Contact";
+import StatementOfFaith from "./pages/StatementOfFaith";
+import Give from "./pages/Give";
 
 const queryClient = new QueryClient();
 
@@ -24,6 +27,9 @@ const App = () => (
             <Route path="/about" element={<About />} />
             <Route path="/services" element={<Services />} />
             <Route path="/events" element={<Events />} />
+            <Route path="/contact" element={<Contact />} />
+            <Route path="/statement-of-faith" element={<StatementOfFaith />} />
+            <Route path="/give" element={<Give />} />
           </Route>
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />

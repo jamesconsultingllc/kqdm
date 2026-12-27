@@ -1,0 +1,2 @@
+ALTER TABLE public.contact_submissions ADD COLUMN interests text[] NOT NULL DEFAULT '{}';
+ALTER TABLE public.contact_submissions ADD CONSTRAINT contact_interests_allowed CHECK (interests <@ ARRAY['Planning A Visit', 'Joining A Ministry', 'Prayer Request', 'Giving', 'Joining an Event', 'General Inquiry']::text[] AND cardinality(interests) <= 6);
