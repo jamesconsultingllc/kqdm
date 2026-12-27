@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { contactSchema, contactInterests, type ContactInput } from "@/lib/contact-schema";
+import ContactTurnstile, { type ContactVerification } from "@/components/ContactTurnstile";
 import PageHeader from "@/components/PageHeader";
 
 const fields = [
@@ -13,33 +14,42 @@ const fields = [
   { field: "phone", label: "Phone (optional)", type: "tel", max: 30, auto: "tel" },
 ] as const;
 
-async function sendContact(body: ContactInput) {
+const deliveryMessages = {
+  unverified: "We couldn’t verify your submission. Your entries are still here: complete verification again, then select Send message to try again. You can also contact us by phone or email.",
+  failed: "We couldn’t confirm your message was received. Your entries are still here. Complete verification again if prompted, then select Send message to retry. You can also contact us by phone or email.",
+};
+
+async function sendContact(body: ContactInput, token: string) {
   const response = await fetch("/api/contact", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ ...body, "cf-turnstile-response": token }),
     cache: "no-store",
     redirect: "error",
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(45_000),
   });
+  if (response.status === 403) return "unverified";
   if (response.status !== 200 || response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
-    return false;
+    return "failed";
   }
   const result: unknown = await response.json();
-  return typeof result === "object" && result !== null && "ok" in result && result.ok === true && Object.keys(result).length === 1;
+  if (typeof result !== "object" || result === null || Object.keys(result).length !== 1) return "failed";
+  if ("testVerified" in result && result.testVerified === true) return "tested";
+  return "ok" in result && result.ok === true ? "sent" : "failed";
 }
 
 const Contact = () => {
-  const [status, setStatus] = useState<"idle" | "invalid" | "sending" | "failed" | "sent" | "reset">("idle");
+  const [status, setStatus] = useState<"idle" | "invalid" | "sending" | "unverified" | "failed" | "tested" | "sent" | "reset">("idle");
   const [errors, setErrors] = useState<Partial<Record<keyof ContactInput, string>>>({});
   const form = useRef<HTMLFormElement>(null);
+  const verification = useRef<ContactVerification>(null);
   const actions = useRef<HTMLDivElement>(null);
   const confirmation = useRef<HTMLHeadingElement>(null);
   const sending = status === "sending";
 
   useLayoutEffect(() => {
     if (status === "invalid") form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-    if (status === "failed" && actions.current?.contains(document.activeElement)) {
+    if ((status === "failed" || status === "unverified" || status === "tested") && actions.current?.contains(document.activeElement)) {
       actions.current.scrollIntoView({ block: "nearest", behavior: "instant" });
     }
     if (status === "sent") confirmation.current?.focus();
@@ -65,6 +75,7 @@ const Contact = () => {
     }
 
     const data = new FormData(event.currentTarget);
+    data.delete("cf-turnstile-response");
     const parsed = contactSchema.safeParse({ ...Object.fromEntries(data), interests: data.getAll("interests") });
     if (!parsed.success) {
       const fieldErrors = parsed.error.flatten().fieldErrors;
@@ -74,11 +85,18 @@ const Contact = () => {
     }
 
     setErrors({});
+    const token = verification.current?.takeToken();
+    if (!token) {
+      setStatus("idle");
+      return;
+    }
     setStatus("sending");
     try {
-      setStatus(await sendContact(parsed.data) ? "sent" : "failed");
+      setStatus(await sendContact(parsed.data, token));
     } catch {
       setStatus("failed");
+    } finally {
+      verification.current?.reset();
     }
   };
 
@@ -149,10 +167,14 @@ const Contact = () => {
                   {errors.message && <p id="message-error" className="text-destructive text-sm mt-2">{errors.message}</p>}
                 </div>
                 <div hidden><label htmlFor="website">Leave this empty</label><input id="website" name="trap" tabIndex={-1} autoComplete="off" maxLength={200} readOnly={sending} /></div>
-                <span role="status" className="sr-only">{sending ? "Sending your message…" : status === "invalid" ? "Please correct the errors in the form." : ""}</span>
+                <ContactTurnstile ref={verification} />
                 <div ref={actions} className="scroll-my-3">
+                  <p role="status" className={status === "tested" ? "text-sm mb-6" : "sr-only"}>
+                    {status === "tested" ? "Local verification passed. No message was sent." :
+                      sending ? "Sending your message…" : status === "invalid" ? "Please correct the errors in the form." : ""}
+                  </p>
                   <p role="alert" className="text-destructive text-sm not-empty:mb-6">
-                    {status === "failed" ? "We couldn’t confirm your message was received. Please try again or contact us by phone or email." : null}
+                    {status === "unverified" || status === "failed" ? deliveryMessages[status] : null}
                   </p>
                   <button type="submit" aria-disabled={sending} className="button-primary aria-disabled:cursor-wait">
                     {sending ? "Sending…" : "Send message"}<ArrowUpRight size={18} aria-hidden="true" />

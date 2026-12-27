@@ -11,7 +11,7 @@ export default defineConfig({
     },
     // `npm run dev:all` runs the Worker (wrangler dev) on 8787 alongside Vite for /api/*.
     proxy: {
-      "/api": "http://127.0.0.1:8787",
+      "/api": { target: "http://127.0.0.1:8787", changeOrigin: false },
     },
   },
   plugins: [react()],

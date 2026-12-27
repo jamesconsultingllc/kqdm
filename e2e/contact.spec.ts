@@ -27,13 +27,45 @@ async function checkUnobscured(target: Locator) {
 
 test.use({ reducedMotion: "reduce" });
 
+const widgetScript = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+test.beforeEach(async ({ page }) => {
+  await page.route("https://challenges.cloudflare.com/**", (route) => {
+    if (route.request().url() !== widgetScript) return route.abort();
+    return route.fulfill({
+      contentType: "application/javascript",
+      body: `(() => {
+        let button, sequence = 0;
+        window.turnstile = {
+          render(container, options) {
+            if (options.sitekey !== "synthetic-site-key" || options.action !== "contact" ||
+                options["response-field"] !== false || options.size !== "compact") throw Error("Unexpected widget");
+            button = document.createElement("button");
+            button.type = "button";
+            button.textContent = "Verify (test)";
+            button.style.cssText = "width:150px;height:140px;border:1px solid currentColor";
+            button.onclick = () => {
+              button.textContent = "Verified (test)";
+              options.callback("proof-" + ++sequence);
+            };
+            container.append(button);
+            return "contact-test";
+          },
+          reset(id) { if (id === "contact-test") button.textContent = "Verify (test)"; },
+          remove(id) { if (id === "contact-test") button.remove(); }
+        };
+      })()`,
+    });
+  });
+});
+
 test("keyboard users can correct, retry and reset a contact message", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
-  let attempts = 0;
+  const proofs: string[] = [];
   let release!: () => void;
   const pending = new Promise<void>((resolve) => { release = resolve; });
   await page.route("**/api/contact", async (route) => {
-    if (++attempts === 1) {
+    proofs.push(route.request().postDataJSON()["cf-turnstile-response"]);
+    if (proofs.length === 1) {
       await pending;
       await route.fulfill({ status: 503, json: { error: "Unavailable" } });
     } else {
@@ -68,6 +100,10 @@ test("keyboard users can correct, retry and reset a contact message", async ({ p
   await expect(message).toBeFocused();
   await page.keyboard.type("When is the next service?");
   await page.keyboard.press("Tab");
+  const verify = page.getByRole("button", { name: "Verify (test)" });
+  await expect(verify).toBeFocused();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Tab");
   await expect(submit).toBeFocused();
   await page.keyboard.press("Enter");
   try {
@@ -78,7 +114,7 @@ test("keyboard users can correct, retry and reset a contact message", async ({ p
     release();
   }
   const alert = page.getByRole("alert");
-  await expect(alert).toContainText("Please try again");
+  await expect(alert).toContainText(/couldn’t confirm.*verification again.*phone or email/);
   await expect(submit).toBeFocused();
   await expect(submit).toBeInViewport({ ratio: 1 });
   await expect(alert).toBeInViewport({ ratio: 1 });
@@ -86,6 +122,10 @@ test("keyboard users can correct, retry and reset a contact message", async ({ p
   await expect(message).toHaveValue("When is the next service?");
   await checkAccessibility(page);
 
+  await page.keyboard.press("Shift+Tab");
+  await expect(verify).toBeFocused();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   const confirmation = page.getByRole("heading", { name: /Thank you/ });
   await expect(confirmation).toBeFocused();
@@ -97,7 +137,70 @@ test("keyboard users can correct, retry and reset a contact message", async ({ p
   await expect(first).toBeFocused();
   await expect(first).toHaveValue("");
   await expect(message).toHaveValue("");
-  expect(attempts).toBe(2);
+  expect(proofs).toEqual(["proof-1", "proof-2"]);
+});
+
+test("verification failure is announced and can be retried without re-entering a message", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.route(widgetScript, (route) => route.abort(), { times: 1 });
+  let submissions = 0;
+  await page.route("**/api/contact", (route) => {
+    submissions++;
+    return route.fulfill({ status: 403, json: { error: "Forbidden" } });
+  });
+  await page.goto("/contact");
+  const group = page.getByRole("group", { name: /Verification/ });
+  const retry = page.getByRole("button", { name: "Retry verification" });
+  const submit = page.getByRole("button", { name: "Send message" });
+  await expect(group).toHaveAccessibleDescription(/unavailable.*phone or email/);
+  await checkLinkTargets(retry);
+  await retry.hover();
+  await checkAccessibility(page);
+
+  await page.getByLabel(/First name/).fill("Ana");
+  await page.getByLabel(/Last name/).fill("Rivera");
+  await page.getByRole("textbox", { name: /Email/ }).fill("visitor@example.org");
+  await page.getByRole("checkbox").first().check();
+  const message = page.getByRole("textbox", { name: /Message/ });
+  await message.fill("Please send directions.");
+  await submit.press("Enter");
+  await expect(group).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(retry).toBeFocused();
+  let finishReload!: () => void;
+  const reloading = new Promise<void>((resolve) => { finishReload = resolve; });
+  await page.route(widgetScript, async (route) => {
+    await reloading;
+    await route.fallback();
+  }, { times: 1 });
+  try {
+    await page.keyboard.press("Enter");
+    await expect(group.getByRole("status")).toHaveText(/Loading verification/);
+    await expect(retry).toBeFocused();
+    await expect(retry).toBeDisabled();
+    await expect(retry).toBeInViewport({ ratio: 1 });
+  } finally {
+    finishReload();
+  }
+  await expect(group).toBeFocused();
+  const verify = page.getByRole("button", { name: "Verify (test)" });
+  await expect(verify).toBeVisible();
+  expect(submissions).toBe(0);
+  await page.keyboard.press("Tab");
+  await expect(verify).toBeFocused();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("couldn’t verify");
+  await expect(submit).toBeFocused();
+  await expect(submit).toBeInViewport({ ratio: 1 });
+  await expect(message).toHaveValue("Please send directions.");
+  await checkAccessibility(page);
+  await page.keyboard.press("Enter");
+  await expect(group).toBeFocused();
+  await expect(group).toHaveAccessibleDescription(/Complete verification, then select Send message/);
+  await expect(group).toBeInViewport({ ratio: 1 });
+  expect(submissions).toBe(1);
 });
 
 test("the mobile menu keeps its last link reachable and uncovers the next focused contact link", async ({ page }) => {
@@ -182,6 +285,7 @@ test("the contact form reflows at 320 CSS pixels", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/contact");
   await expect(page.getByRole("button", { name: "Send message" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Verify (test)" })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await checkLinkTargets(page.locator('main a[href^="tel:"], main a[href^="mailto:"]'));
   await checkAccessibility(page);

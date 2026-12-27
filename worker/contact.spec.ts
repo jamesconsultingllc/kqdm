@@ -7,18 +7,36 @@ import { handleContact } from "./contact";
 const origin = "https://www.kqdm.org";
 const claimUrl = "https://kqdm.christine-james.workers.dev/api/contact/claim";
 const identity = { firstName: "Ana", lastName: "Rivera", email: "visitor@example.org", phone: "" };
+const token = "synthetic-contact-response";
 const form = { ...identity, interests: ["Prayer Request"], message: "Private message" };
+const siteverify = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+const verified = { success: true, hostname: "www.kqdm.org", action: "contact", "error-codes": [] };
 const headers = { "Content-Type": "application/json", Origin: origin, "CF-Connecting-IP": "192.0.2.10" };
 const post = (data: object = form, overrides: Record<string, string> = {}, site = origin) =>
-  new Request(`${site}/api/contact`, { method: "POST", headers: { ...headers, ...overrides }, body: JSON.stringify(data) });
+  new Request(`${site}/api/contact`, {
+    method: "POST", headers: { ...headers, ...overrides },
+    body: JSON.stringify({ "cf-turnstile-response": crypto.randomUUID(), ...data }),
+  });
 const matched = () => new Response(null, { status: 204, headers: { "X-Contact-Profile-Write": "none" } });
 
 function services() {
   const send = vi.fn<(message: EmailMessage | EmailMessageBuilder) => Promise<EmailSendResult>>()
     .mockResolvedValue({ messageId: "accepted" });
-  const processor = vi.spyOn(globalThis, "fetch").mockImplementation(async () => matched());
+  const redeemed = new Set<string>();
+  const verify = vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+    const proof = new URLSearchParams(await new Request(url, init).text()).get("response");
+    if (!proof || redeemed.has(proof)) return Response.json({ success: false, "error-codes": ["timeout-or-duplicate"] });
+    redeemed.add(proof);
+    return Response.json(verified);
+  });
+  const processor = vi.fn<typeof fetch>().mockImplementation(async () => matched());
+  vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => {
+    if (String(url) === siteverify) return verify(url, init);
+    if (String(url).endsWith("/functions/v1/submit-contact")) return processor(url, init);
+    throw new Error("Unexpected contact service");
+  });
   const submit = (request: Request) => handleContact(request, { ...env, EMAIL: { send } });
-  return { processor, send, submit };
+  return { verify, processor, send, submit };
 }
 
 const page = (data: { id: number; email: string }[]) => Response.json({
@@ -43,38 +61,111 @@ afterEach(async () => {
 
 describe("POST /api/contact", () => {
   it("blocks cross-origin, preview and malformed submissions without touching external services", async () => {
-    const { processor, send, submit } = services();
+    const { verify, processor, send, submit } = services();
     const preview = "https://pr-kqdm.example.org";
     expect((await exports.default.fetch(`${origin}/api/contact`)).headers.get("Allow")).toBe("POST");
     expect((await submit(post(form, { Origin: preview }))).status).toBe(403);
     expect((await submit(post(form, { Origin: preview }, preview))).status).toBe(503);
     expect((await submit(post(form, { "Content-Type": "text/plain" }))).status).toBe(415);
     expect((await submit(post({ ...form, message: "李".repeat(10_001) }))).status).toBe(413);
-    for (const change of [{ firstName: "" }, { lastName: "" }, { interests: ["Other"] }, { email: "bad" }, { message: "" }, { to: "other@example.org" }]) {
+    for (const change of [{ firstName: "" }, { lastName: "" }, { interests: ["Other"] }, { email: "bad" }, { message: "" }, { to: "other@example.org" }, { lookupOnly: true }]) {
       expect((await submit(post({ ...form, ...change }))).status).toBe(400);
     }
+    expect(verify).not.toHaveBeenCalled();
     expect(processor).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
   });
 
   it("discards honeypots with the same public success and no side effects", async () => {
-    const { processor, send, submit } = services();
+    const { verify, processor, send, submit } = services();
     const ids = async () => (await listDurableObjectIds(env.CONTACT_GATE)).map(String).sort();
     const before = await ids();
-    const result = await submit(post({ ...form, email: "trap@example.org", trap: "filled" }, { "CF-Connecting-IP": "192.0.2.99" }));
+    const result = await submit(post({ ...form, email: "trap@example.org", trap: "filled", "cf-turnstile-response": undefined }, { "CF-Connecting-IP": "192.0.2.99" }));
     expect(result.status).toBe(200);
     expect(await result.json()).toEqual({ ok: true });
     expect(await ids()).toEqual(before);
+    expect(verify).not.toHaveBeenCalled();
     expect(processor).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
   });
 
+  it("rejects missing or invalid proof and incomplete Turnstile configuration before external calls", async () => {
+    const { verify, processor, send, submit } = services();
+    for (const proof of [undefined, null, 42, [], {}, "", "  ", "x".repeat(2049)]) {
+      expect((await submit(post({ ...form, "cf-turnstile-response": proof }))).status).toBe(403);
+    }
+    expect((await handleContact(post(), { ...env, EMAIL: { send }, TURNSTILE_SECRET: " " })).status).toBe(503);
+    const unconfigured = "https://kqdm.christine-james.workers.dev";
+    expect((await submit(post(form, { Origin: unconfigured }, unconfigured))).status).toBe(503);
+    expect(verify).not.toHaveBeenCalled();
+    expect(processor).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("checks Cloudflare test keys only on loopback and never turns a test result into delivery", async () => {
+    const { verify, processor, send, submit } = services();
+    const dummy = { success: true, hostname: "example.com", "error-codes": [] };
+    const testConfig = { ...env, EMAIL: { send }, TURNSTILE_SECRET: `1x${"0".repeat(31)}AA` };
+    const local = (site = "http://localhost:8080") =>
+      post({ ...form, "cf-turnstile-response": "XXXX.DUMMY.TOKEN.XXXX" }, { Origin: site }, site);
+    expect((await submit(local())).status).toBe(503);
+    expect((await handleContact(post(), testConfig)).status).toBe(503);
+    expect((await handleContact(local("https://preview.example.org"), testConfig)).status).toBe(503);
+    expect(verify).not.toHaveBeenCalled();
+
+    verify.mockImplementationOnce(async () => Response.json(dummy))
+      .mockImplementationOnce(async () => Response.json({ success: false, "error-codes": ["timeout-or-duplicate"] }))
+      .mockImplementationOnce(async () => Response.json(dummy));
+    const checked = await handleContact(local(), {
+      ...testConfig, CONTACT_PROCESSOR_TOKEN: "", CONTACT_GATE_KEY: "", CONTACT_SEND_TO: "",
+    });
+    expect(checked.status).toBe(200);
+    expect(await checked.json()).toEqual({ testVerified: true });
+    expect((await handleContact(local("http://127.0.0.1:8787"), testConfig)).status).toBe(403);
+    expect((await submit(post())).status).toBe(403);
+    expect(verify).toHaveBeenCalledTimes(3);
+    expect(processor).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("fails closed on unverifiable responses without consuming the visitor's admission budget", async () => {
+    const { verify, processor, send, submit } = services();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const result of [
+      { ...verified, success: false }, { ...verified, success: "true" }, { ...verified, action: "login" },
+      { ...verified, action: undefined }, { ...verified, hostname: "kqdm.org" }, { ...verified, hostname: "localhost" },
+      { ...verified, hostname: undefined }, { ...verified, "error-codes": ["timeout-or-duplicate"] },
+    ]) {
+      verify.mockImplementationOnce(async () => Response.json(result));
+      expect((await submit(post())).status).toBe(403);
+    }
+    verify.mockImplementationOnce(async () => Response.json(verified, { status: 503 }))
+      .mockImplementationOnce(async () => new Response("{", { headers: { "Content-Type": "application/json" } }))
+      .mockImplementationOnce(async () => Response.json({ success: false, "error-codes": ["internal-error"] }))
+      .mockImplementationOnce(async () => { throw new DOMException(`${token} ${env.TURNSTILE_SECRET}`, "TimeoutError"); });
+    for (let i = 0; i < 4; i++) expect((await submit(post())).status).toBe(503);
+    expect(processor).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(JSON.stringify(log.mock.calls)).not.toContain(token);
+    expect(JSON.stringify(log.mock.calls)).not.toContain(env.TURNSTILE_SECRET);
+    expect((await submit(post({ ...form, "cf-turnstile-response": "x".repeat(2048) }))).status).toBe(200);
+  });
+
   it("forwards only normalized identity and sends a plain text message only to the configured inbox", async () => {
-    const { processor, send, submit } = services();
-    const result = await submit(post({ ...form, email: " Visitor@EXAMPLE.org ", firstName: " Ana " }));
+    const { verify, processor, send, submit } = services();
+    const result = await submit(post({ ...form, email: " Visitor@EXAMPLE.org ", firstName: " Ana ", "cf-turnstile-response": token }));
     expect(result.status).toBe(200);
     expect(result.headers.get("Cache-Control")).toBe("no-store");
     expect(await result.json()).toEqual({ ok: true });
+    expect(verify).toHaveBeenCalledOnce();
+    const verification = new Request(...verify.mock.calls[0]);
+    expect(verification.url).toBe(siteverify);
+    expect(verification.method).toBe("POST");
+    expect(verification.redirect).toBe("error");
+    expect(verification.headers.get("Content-Type")).toMatch(/^application\/x-www-form-urlencoded/);
+    expect(Object.fromEntries(new URLSearchParams(await verification.text()))).toEqual({
+      secret: env.TURNSTILE_SECRET, response: token, remoteip: headers["CF-Connecting-IP"],
+    });
     expect(processor).toHaveBeenCalledOnce();
     const [url, options] = processor.mock.calls[0];
     expect(String(url)).toMatch(/^https:\/\/[^/]+\/functions\/v1\/submit-contact$/);
@@ -86,10 +177,16 @@ describe("POST /api/contact", () => {
       to: env.CONTACT_SEND_TO, replyTo: identity.email, subject: "New ministry contact message",
       text: expect.stringContaining("Interested In: Prayer Request\n\nPrivate message"),
     });
+    expect(JSON.stringify(send.mock.calls)).not.toContain(token);
+
+    expect((await submit(post({ ...form, "cf-turnstile-response": token }))).status).toBe(403);
+    expect(verify).toHaveBeenCalledTimes(2);
+    expect(processor).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledOnce();
   });
 
   it("rejects a missing or invalid recipient before profile lookup or delivery without disclosing the setting", async () => {
-    const { processor, send } = services();
+    const { verify, processor, send } = services();
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const config = { ...env, EMAIL: { send } };
     Reflect.deleteProperty(config, "CONTACT_SEND_TO");
@@ -100,6 +197,7 @@ describe("POST /api/contact", () => {
       expect(await response.text()).not.toContain("@example.org");
     }
     expect(JSON.stringify(log.mock.calls)).not.toContain("@example.org");
+    expect(verify).not.toHaveBeenCalled();
     expect(processor).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
   });
@@ -133,8 +231,11 @@ describe("POST /api/contact", () => {
       .mockImplementationOnce(async () => page([{ id: 1, email: identity.email }]));
     send.mockRejectedValueOnce(new Error("Mail temporarily unavailable"));
 
-    expect((await submit(post())).status).toBe(503);
+    const original = { ...form, "cf-turnstile-response": token };
+    expect((await submit(post(original))).status).toBe(503);
     expect(people.mock.calls.map(([, options]) => options.method)).toEqual(["GET", "POST"]);
+    expect((await submit(post(original))).status).toBe(403);
+    expect(people).toHaveBeenCalledTimes(2);
     expect(send).toHaveBeenCalledOnce();
     expect((await submit(post({ ...form, email: identity.email.toUpperCase() }))).status).toBe(200);
     expect(people.mock.calls.map(([, options]) => options.method)).toEqual(["GET", "POST", "GET"]);

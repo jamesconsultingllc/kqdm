@@ -27,7 +27,7 @@ npm run build
 npx wrangler deploy --dry-run
 ```
 
-Type checking regenerates `worker-configuration.d.ts` from `wrangler.jsonc`. Do not edit or commit it. The Workers Vitest project runs with local SQLite, synthetic bindings and no external network access. The Playwright suite uses mocked submissions and axe-core; install Chromium with `npx playwright install chromium` if it is missing. Also check keyboard navigation, visible focus, contrast, zoom and mobile reflow manually.
+Type checking regenerates `worker-configuration.d.ts` from `wrangler.jsonc`. Do not edit or commit it. The Workers Vitest project runs with local SQLite, synthetic bindings and no external network access. The Playwright suite uses a separate `.playwright-site.local` build, a simulated verification widget, mocked submissions and axe-core; install Chromium with `npx playwright install chromium` if it is missing. Also check keyboard navigation, visible focus, contrast, zoom and mobile reflow manually.
 
 Check the separate Deno entry point with Deno 2:
 
@@ -37,9 +37,10 @@ deno check --no-lock --node-modules-dir=none --config supabase/functions/submit-
 
 ## Contact
 
-1. The browser posts JSON to `/api/contact`. The Worker checks the live origin, limits the body to 30,000 bytes, validates the fields and discards honeypots. `ContactGate` allows five submissions per rolling minute per IP and per normalized address. The objects use keyed names and store expiring admission timestamps and, for addresses, a pending-write flag. They never store contact details or messages.
-2. The Worker sends only first name, last name, email and optional phone to the authenticated `submit-contact` function on Lovable Cloud. The function validates that subset again. It searches active ChMeetings People by email and checks the results for an exact, trimmed, case-insensitive match. It never edits existing profiles. After a complete lookup with no match, it creates a profile opted out of bulk email and text messages.
-3. Cloudflare Email Sending sends the contact details, interests and message to the inbox configured by the Worker secret `CONTACT_SEND_TO` from `website@notify.kqdm.org`. The visitor's address is the reply-to address. The public email link is independent of the submission inbox. No website database, queue or ChMeetings note holds the message. The browser receives no profile data.
+1. The browser posts JSON to `/api/contact`. The Worker checks the live origin, limits the body to 30,000 bytes, validates the fields and discards honeypots. It sends only the verification token, secret and Cloudflare client IP to [Turnstile Siteverify](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/). Verification must succeed for the `contact` action and the exact approved request hostname. No verification token goes to storage, ChMeetings or email.
+2. `ContactGate` allows five verified submissions per rolling minute per IP and per normalized address. The objects use keyed names and store expiring admission timestamps and, for addresses, a pending-write flag. They never store contact details or messages.
+3. The Worker sends only first name, last name, email and optional phone to the authenticated `submit-contact` function on Lovable Cloud. The function validates that subset again. It searches active ChMeetings People by email and checks the results for an exact, trimmed, case-insensitive match. It never edits existing profiles. After a complete lookup with no match, it creates a profile opted out of bulk email and text messages.
+4. Cloudflare Email Sending sends the contact details, interests and message to the inbox configured by the Worker secret `CONTACT_SEND_TO` from `website@notify.kqdm.org`. The visitor's address is the reply-to address. The public email link is independent of the submission inbox. No website database, queue or ChMeetings note holds the message. The browser receives no profile data.
 
 Success means Cloudflare accepted the email, not that it reached the inbox. On failure the form keeps entries for a manual retry. Overlapping submissions for the same address share the profile operation, not the email. If the church enables Join Date, ChMeetings defaults a new person's date to today and its API cannot clear it.
 
@@ -47,7 +48,13 @@ ChMeetings has no atomic create-if-absent operation. After a complete lookup fin
 
 After an acknowledged or uncertain create (including a lost response after the claim), retries only look up the address until an exact match is visible. The flag survives restarts and does not expire with the rate limit. An uncertain initial attempt or failed lookup returns an error. If a manual retry completes a full lookup but still finds no match, the Worker sends the message with a private note asking ministry staff to check ChMeetings. Staff should check for delayed, archived or merged records and confirm the earlier write did not succeed before adding anyone manually. Only an exact match clears the pending flag. External writers can still race the original lookup.
 
-Local and Preview origins cannot submit to live services. Use the tests for the full contact flow. Do not use real visitor data, production credentials or remote bindings in tests.
+Local and Preview origins cannot submit to live services. Without a configured widget, verification is unavailable and visitors can still use the phone and email links. Each retry needs a fresh token. Use the tests for the full contact flow. Do not use real visitor data, production credentials or remote bindings in tests.
+
+### Local Turnstile
+
+Use a matching pair of [Cloudflare dummy keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/). Set `VITE_TURNSTILE_SITE_KEY` (public widget key) and `TURNSTILE_SECRET` (Worker only) in the ignored `.env.local` at the checkout root. If `.dev.vars` exists, Wrangler ignores `.env.local`: put `TURNSTILE_SECRET` in `.dev.vars` instead. Restart `npm run dev:all` and open [Contact](http://localhost:8080/contact). Never prefix a secret with `VITE_`.
+
+On `localhost` and `127.0.0.1` only, a dummy verification checks Siteverify's test response (`example.com`, no action). A pass displays “Local verification passed. No message was sent.” It never calls ChMeetings or sends email. Dummy keys cannot authorize delivery. Vite also reads `.env.local` during builds, so never deploy a local test build.
 
 ## Events
 
@@ -67,6 +74,7 @@ Use the platform secret stores, not the repository, browser bundle, shell argume
 2. Deploy the private function, its shared modules and its Deno import map before enabling the Worker. Deploy the revised handler and `supabase/config.toml` together: the handler requires its own bearer token before reading input instead of accepting a browser JWT. Never disable gateway verification on the old handler. Keep the production Worker reachable from the processor at the fixed HTTPS `CREATE_CLAIM_URL` in `supabase/functions/_shared/contact-request.ts`. Do not redirect that URL to a Preview or another service. If it is unavailable the processor must not create profiles.
 3. Set the Worker's Events-only `CHMEETINGS_API_KEY`. Apply the Events cache migration to the intended production and Preview D1 databases separately. Do not rewrite applied contact migrations or expose historical submissions. The current contact flow does not use those tables.
 4. In the production `kqdm` Worker's **Settings → Variables and Secrets**, create or update `CONTACT_SEND_TO` as a **Secret** containing one verified email address, without a display name or list. The `EMAIL` binding restricts the sender; the Worker uses only this secret for the recipient. A missing or invalid address stops submission before profile lookup or delivery. Verify the `notify.kqdm.org` sending domain. The `kqdm` Worker uses SQLite-backed `ContactGate` objects. `public/_headers` restricts browser API calls to the same origin.
+5. Set the existing widget's **public** `VITE_TURNSTILE_SITE_KEY` in the production **Workers Builds** environment and rebuild. Set the matching `TURNSTILE_SECRET` only in the production Worker's secret store. Use exact production hostnames in `TURNSTILE_HOSTNAMES` (no local, wildcard or Preview hosts). Confirm the widget covers those domains. A missing key, unavailable verification service or incorrect action or host must prevent submission. Before release, verify a fresh token and rejection of replay after propagation, using an approved isolated destination with no live CRM or mail side effects.
 
 ### Worker Previews
 
@@ -74,4 +82,4 @@ After `npm ci`, `npm run deploy:preview` builds `dist/` before publishing the cu
 
 [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/) stores its commands separately from `wrangler.jsonc`. Configure the build command as `npm run build` and the non-production command as `npx wrangler preview --ignore-base-config`. Do not skip the build: the Preview uploads static assets from `dist/`.
 
-Treat Preview URLs as public unless access controls are configured. The Preview uses the separate `kqdm-preview` D1 cache. Before publishing, inspect both **Previews Base** and the branch's latest deployment in Cloudflare. `--ignore-base-config` skips Base on creation, but [existing Preview secrets persist](https://developers.cloudflare.com/workers/previews/configuration/#secrets). Stop if either has production credentials, `CONTACT_SEND_TO`, the contact token, gate key, People key or a mail binding. Only a separate, read-only Events key is appropriate for Preview data.
+Treat Preview URLs as public unless access controls are configured. The Preview uses the separate `kqdm-preview` D1 cache. Before publishing, inspect both **Previews Base** and the branch's latest deployment in Cloudflare. `--ignore-base-config` skips Base on creation, but [existing Preview secrets persist](https://developers.cloudflare.com/workers/previews/configuration/#secrets). Stop if either has production credentials, `CONTACT_SEND_TO`, the contact token, gate key, Turnstile secret, People key or a mail binding. Only a separate, read-only Events key is appropriate for Preview data.

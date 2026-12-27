@@ -28,6 +28,8 @@ export default defineConfig({
               CONTACT_PROCESSOR_TOKEN: "a".repeat(64),
               CONTACT_GATE_KEY: "b".repeat(64),
               CONTACT_SEND_TO: "inbox@example.org",
+              TURNSTILE_HOSTNAMES: "www.kqdm.org,kqdm.org",
+              TURNSTILE_SECRET: "synthetic-verification-secret",
             },
             outboundService: () => { throw new Error("Unexpected outbound request in a Worker test."); },
           },

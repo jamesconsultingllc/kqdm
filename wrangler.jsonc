@@ -31,9 +31,12 @@
   "durable_objects": {
     "bindings": [{ "name": "CONTACT_GATE", "class_name": "ContactGate" }]
   },
+  "vars": {
+    "TURNSTILE_HOSTNAMES": "www.kqdm.org,kqdm.org,kqdm.christine-james.workers.dev"
+  },
   // The People key is only installed on the private processor, never here.
   "secrets": {
-    "required": ["CHMEETINGS_API_KEY", "CONTACT_PROCESSOR_TOKEN", "CONTACT_GATE_KEY", "CONTACT_SEND_TO"]
+    "required": ["CHMEETINGS_API_KEY", "CONTACT_PROCESSOR_TOKEN", "CONTACT_GATE_KEY", "CONTACT_SEND_TO", "TURNSTILE_SECRET"]
   },
   "observability": {
     "enabled": true

@@ -14,6 +14,8 @@
 - [x] Look up ChMeetings People by exact normalized email and create missing profiles without updating existing ones.
 - [x] Make Contact Us a menu link and Give the prominent top button.
 - [x] Check validation, profile matching, email failures, retry and phone layout with simulated services.
+- [x] Require Turnstile verification on the contact form and check the action and hostname on the Worker.
+- [ ] Confirm the live widget, fresh-token verification and replay rejection in an approved environment.
 - [ ] Verify production credentials and delivery with an approved test contact.
 
 # Statement of Faith
