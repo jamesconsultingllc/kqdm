@@ -124,11 +124,70 @@ describe("GET /api/events", () => {
     db.row = { body: JSON.stringify({ events: [], updatedAt: "stale" }), fetched_at: NOW.getTime() - 60 * 60_000 };
     const stale = await handleEvents(get(), envWith(db), { fetcher: chmeetings(429), now: () => NOW });
     expect(stale.status).toBe(200);
+    expect(stale.headers.get("Cache-Control")).toBe("no-store");
     expect(await stale.json()).toEqual({ events: [], updatedAt: "stale" });
 
     const empty = await handleEvents(get(), envWith(new FakeDb()), { fetcher: chmeetings(500), now: () => NOW });
     expect(empty.status).toBe(503);
     expect(empty.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it.each([3_600_001, -1])("does not serve an out-of-bounds cache age (%i ms), even without an Events key", async (age) => {
+    const db = new FakeDb();
+    db.row = { body: JSON.stringify({ events: [{ title: "Removed event" }] }), fetched_at: NOW.getTime() - age };
+    const env = envWith(db);
+    for (const key of [env.CHMEETINGS_API_KEY, undefined]) {
+      const response = await handleEvents(get(), { ...env, CHMEETINGS_API_KEY: key }, { fetcher: chmeetings(503), now: () => NOW });
+      expect(response.status).toBe(503);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(await response.text()).not.toContain("Removed event");
+    }
+  });
+
+  it("sorts the complete calendar across pages without silently dropping events after the first 50", async () => {
+    const db = new FakeDb();
+    const events = Array.from({ length: 100 }, (_, i) => ({ ...upstreamEvents[0], id: i + 1 }));
+    const fetcher = async (url: string) => {
+      const page = Number(new URL(url).searchParams.get("page"));
+      return json({
+        paging: { page, page_size: 100, total_count: 101 },
+        data: page === 1 ? events : [{ ...events[0], id: 101, start_date: "2026-12-30" }],
+      });
+    };
+    const response = await handleEvents(get(), envWith(db), { fetcher, now: () => NOW });
+    const { events: listed } = await response.json() as { events: { id: string }[] };
+    expect(listed).toHaveLength(101);
+    expect(listed[0].id).toBe("101");
+    expect(db.writes).toBe(1);
+  });
+
+  it("does not cache partial lists when paging changes or calendar request limits are exceeded", async () => {
+    const db = new FakeDb();
+    const cached = { events: [{ title: "Complete calendar" }] };
+    db.row = { body: JSON.stringify(cached), fetched_at: NOW.getTime() - 20 * 60_000 };
+    for (const scenario of ["page limit", "unknown total", "changed total", "repeated event", "recurrence limit"]) {
+      const fetcher = vi.fn(async (url: string) => {
+        if (url.includes("/occurrences")) return json({ data: [] });
+        if (scenario === "recurrence limit") return json({
+          data: Array.from({ length: 21 }, (_, i) => ({ ...upstreamEvents[6], id: i + 1 })),
+        });
+        const page = Number(new URL(url).searchParams.get("page"));
+        const offset = (page - 1) * 100;
+        if (scenario === "unknown total") return json({
+          data: Array.from({ length: 100 }, (_, i) => ({ ...upstreamEvents[0], id: offset + i + 1 })),
+        });
+        const total = scenario === "page limit" ? 501 : scenario === "changed total" && page === 1 ? 102 : 101;
+        return json({
+          paging: { page, page_size: 100, total_count: total },
+          data: Array.from({ length: Math.min(100, total - offset) }, (_, i) =>
+            ({ ...upstreamEvents[0], id: (scenario === "repeated event" ? 0 : offset) + i + 1 })),
+        });
+      });
+      const response = await handleEvents(get(), envWith(db), { fetcher, now: () => NOW });
+      expect(await response.json(), scenario).toEqual(cached);
+      expect(db.writes).toBe(0);
+      expect(fetcher.mock.calls.length).toBeLessThanOrEqual(5);
+    }
   });
 
   it("never replaces a good calendar with a malformed or failed HTTP 200 page", async () => {

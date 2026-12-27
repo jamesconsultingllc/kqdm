@@ -7,11 +7,11 @@ const API_BASE = "https://api.chmeetings.com/api/v1";
 const WINDOW_MONTHS = 6;
 const PAGE_SIZE = 100;
 const MAX_PAGES = 5;
-const MAX_EVENTS = 50;
 const MAX_RECURRING_LOOKUPS = 20;
 const UPSTREAM_TIMEOUT_MS = 8_000;
 // ChMeetings allows 100 requests per 20 seconds per key, so visitors read a shared D1 copy.
 const FRESH_FOR_MS = 15 * 60_000;
+const MAX_CACHE_AGE_MS = 60 * 60_000;
 const BROWSER_CACHE = "public, max-age=300";
 const CACHE_KEY = "chmeetings:public-events:v1";
 const IMAGE_HOST = "cdne-chmeetings-content.azureedge.net";
@@ -264,7 +264,7 @@ async function getPage<T>(fetcher: Fetcher, apiKey: string, path: string,
       data.length !== Math.min(params.page_size, paging.total_count - offset))) {
     throw new Error("Incomplete calendar response");
   }
-  return { data, complete: paging ? offset + data.length === paging.total_count : data.length < params.page_size };
+  return { data, total: paging?.total_count, complete: paging ? offset + data.length === paging.total_count : data.length < params.page_size };
 }
 
 // Only events marked "public" in ChMeetings leave the Worker; members-only and internal events never do.
@@ -272,14 +272,22 @@ async function getPage<T>(fetcher: Fetcher, apiKey: string, path: string,
 export async function loadPublicEvents(apiKey: string, today: string, fetcher: Fetcher): Promise<PublicEvent[]> {
   const to = shiftDate(today, { months: WINDOW_MONTHS });
   const listed: ChmEvent[] = [];
+  let total: number | undefined;
   for (let page = 1; page <= MAX_PAGES; page++) {
-    const { data, complete } = await getPage(fetcher, apiKey, "/events", { from: today, to, page, page_size: PAGE_SIZE }, eventSchema);
+    const { data, complete, total: reported } = await getPage(fetcher, apiKey, "/events", { from: today, to, page, page_size: PAGE_SIZE }, eventSchema);
+    if (page > 1 && reported !== total) throw new Error("Calendar paging changed during refresh");
+    total = reported;
     listed.push(...data);
     if (complete) break;
+    if (page === MAX_PAGES || (total !== undefined && total > MAX_PAGES * PAGE_SIZE)) {
+      throw new Error("Calendar exceeds the page limit");
+    }
   }
+  if (new Set(listed.map(({ id }) => id)).size !== listed.length) throw new Error("Overlapping calendar pages");
 
   const publicEvents = listed.filter((event) => event.visibility === "public" && !isWeekly(event.recurrence));
-  const recurring = publicEvents.filter((event) => event.recurrence).slice(0, MAX_RECURRING_LOOKUPS);
+  const recurring = publicEvents.filter((event) => event.recurrence);
+  if (recurring.length > MAX_RECURRING_LOOKUPS) throw new Error("Calendar exceeds the occurrence lookup limit");
   const repeating = await Promise.all(recurring.map(async (event) => {
     const { data: [occurrence] } = await getPage(fetcher, apiKey, `/events/${event.id}/occurrences`,
       { from: today, to, page: 1, page_size: 1 }, occurrenceSchema);
@@ -289,8 +297,7 @@ export async function loadPublicEvents(apiKey: string, today: string, fetcher: F
 
   return [...oneTime, ...repeating]
     .filter((event): event is PublicEvent => event !== null && event.endDate >= today && event.date <= to)
-    .sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
-    .slice(0, MAX_EVENTS);
+    .sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
 }
 
 // ---------- Cache ----------
@@ -330,15 +337,18 @@ export async function handleEvents(request: Request, env: EventsEnv, deps: Event
   }
   const now = deps.now?.() ?? new Date();
   const fetcher: Fetcher = deps.fetcher ?? ((input, init) => fetch(input, init));
-  const success = (body: string) => jsonResponse(request, body, 200, { "Cache-Control": BROWSER_CACHE });
+  const success = (body: string, cacheControl = BROWSER_CACHE) => jsonResponse(request, body, 200, { "Cache-Control": cacheControl });
   const unavailable = () => errorResponse(request, 503, "Events are unavailable right now.");
 
   const cached = await readCache(env.DB);
-  if (cached && now.getTime() - cached.fetched_at < FRESH_FOR_MS) return success(cached.body);
+  const age = cached ? now.getTime() - cached.fetched_at : Infinity;
+  if (cached && age >= 0 && age < FRESH_FOR_MS) return success(cached.body);
+  // A formerly public event may have been canceled or made private since the last refresh.
+  const fallback = () => cached && age >= 0 && age <= MAX_CACHE_AGE_MS ? success(cached.body, "no-store") : unavailable();
 
   if (!env.CHMEETINGS_API_KEY) {
     console.error("CHMEETINGS_API_KEY is not set.");
-    return cached ? success(cached.body) : unavailable();
+    return fallback();
   }
 
   try {
@@ -347,8 +357,7 @@ export async function handleEvents(request: Request, env: EventsEnv, deps: Event
     await writeCache(env.DB, body, now.getTime());
     return success(body);
   } catch (error) {
-    // Serve the last good copy when ChMeetings is down or rate-limited.
     console.error("Refreshing events from ChMeetings failed:", errorLabel(error));
-    return cached ? success(cached.body) : unavailable();
+    return fallback();
   }
 }

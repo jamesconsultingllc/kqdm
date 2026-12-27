@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -6,13 +6,15 @@ import EventsSection from "./EventsSection";
 
 function renderWithResponse(response: () => Response) {
   vi.stubGlobal("fetch", vi.fn(async () => response()));
+  const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <MemoryRouter>
         <EventsSection />
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 const event = {
@@ -57,5 +59,17 @@ describe("EventsSection", () => {
     renderWithResponse(() => Response.json({ error: "Events are unavailable right now." }, { status: 503 }));
 
     expect(await screen.findByText(/couldn't load events/, {}, { timeout: 4000 })).toBeInTheDocument();
+  });
+
+  it("hides previously loaded cards when the server no longer has a usable calendar", async () => {
+    let available = true;
+    const client = renderWithResponse(() => available
+      ? Response.json({ events: [event], updatedAt: "now" })
+      : Response.json({ error: "Events unavailable" }, { status: 503 }));
+    await screen.findByRole("heading", { name: event.title });
+    available = false;
+    await act(() => client.refetchQueries());
+    expect(await screen.findByText(/couldn't load events/)).toBeVisible();
+    expect(screen.queryByRole("heading", { name: event.title })).not.toBeInTheDocument();
   });
 });

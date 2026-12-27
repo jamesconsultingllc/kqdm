@@ -24,7 +24,7 @@ const EventCard = ({ event }: { event: PublicEvent }) => {
           </div>
         )}
       </div>
-      <div className="event-info">
+      <div className="event-info min-w-0 wrap-anywhere">
         <h3 className="font-display text-3xl font-medium text-foreground mb-4">{event.title}</h3>
         <div className="space-y-2 font-body text-muted-foreground">
           <p className="flex gap-2">
@@ -59,10 +59,11 @@ const EventsSection = () => {
     queryKey: ["public-events"],
     queryFn: ({ signal }) => fetchPublicEvents(signal),
     staleTime: 5 * 60_000,
+    refetchInterval: 5 * 60_000,
     retry: 1,
   });
   const today = churchToday();
-  const events = (data ?? []).filter((event) => event.endDate >= today);
+  const events = isError ? [] : (data ?? []).filter((event) => event.endDate >= today);
 
   let status: ReactNode;
   if (isPending) status = "Loading events…";
