@@ -1,5 +1,0 @@
-project_id = "tjfqfczuettopfzwtudq"
-
-[functions.submit-contact]
-# The handler requires its own Worker-only bearer token, not a browser session JWT.
-verify_jwt = false

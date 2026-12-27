@@ -14,7 +14,7 @@ export default defineConfig({
           environment: "jsdom",
           globals: true,
           setupFiles: ["./src/test/setup.ts"],
-          include: ["src/**/*.{test,spec}.{ts,tsx}", "worker/**/*.test.ts", "supabase/functions/**/*.test.ts"],
+          include: ["src/**/*.{test,spec}.{ts,tsx}", "worker/**/*.test.ts"],
         },
       },
       {
@@ -25,7 +25,8 @@ export default defineConfig({
             compatibilityDate: "2026-12-26",
             durableObjects: { CONTACT_GATE: { className: "ContactGate", useSQLite: true } },
             bindings: {
-              CONTACT_PROCESSOR_TOKEN: "a".repeat(64),
+              CHMEETINGS_API: "https://crm.example.org/testing/v1/",
+              CHMEETINGS_API_KEY: "test-key",
               CONTACT_GATE_KEY: "b".repeat(64),
               CONTACT_SEND_TO: "inbox@example.org",
               TURNSTILE_HOSTNAMES: "www.kqdm.org,kqdm.org",

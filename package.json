@@ -8,7 +8,7 @@
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "deploy:preview": "npm run build && wrangler preview --ignore-base-config",
-    "dev:api": "wrangler dev --port 8787",
+    "dev:api": "wrangler dev --env development --port 8787",
     "dev:all": "npm run build && concurrently --kill-others --names site,api --prefix-colors magenta,yellow \"npm:dev\" \"npm:dev:api\"",
     "lint": "eslint .",
     "preview": "vite preview",

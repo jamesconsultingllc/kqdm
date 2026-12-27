@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { identitySchema } from "../../supabase/functions/_shared/contact-identity";
+import { identitySchema } from "./contact-identity";
 
 export const contactInterests = ["Planning A Visit", "Joining A Ministry", "Prayer Request", "Giving", "Joining an Event", "General Inquiry"] as const;
 

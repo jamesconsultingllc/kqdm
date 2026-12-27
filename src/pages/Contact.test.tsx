@@ -78,17 +78,6 @@ describe("Contact", () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it("distinguishes a local verification check from delivery and keeps the form available", async () => {
-    const { post, message, submit } = fillContact();
-    post.mockResolvedValueOnce(Response.json({ testVerified: true }));
-    fireEvent.click(submit);
-    const notice = await screen.findByText("Local verification passed. No message was sent.");
-    expect(notice).toHaveAttribute("role", "status");
-    expect(screen.queryByRole("heading", { name: /Thank you/ })).toBeNull();
-    expect(message).toHaveValue(" Service times? ");
-    expect(turnstile.reset).toHaveBeenCalledWith("contact-widget");
-  });
-
   it("focuses verification only after its description is committed, on every missing attempt, without a duplicate announcement", () => {
     const { post, submit } = fillContact(false);
     const verification = group();
@@ -357,6 +346,7 @@ describe("Contact", () => {
     ["verification failure", async () => Response.json({ error: "private detail" }, { status: 403 })],
     ["network failure", () => Promise.reject(new Error("private detail"))],
     ["unexpected status", async () => Response.json({ ok: true }, { status: 202 })],
+    ["verification without delivery", async () => Response.json({ testVerified: true })],
     ["server error", async () => Response.json({ error: "private detail" }, { status: 500 })],
     ["malformed JSON", async () => new Response("{", { headers: { "Content-Type": "application/json" } })],
     ["wrong content type", async () => new Response('{"ok":true}')],

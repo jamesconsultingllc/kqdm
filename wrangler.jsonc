@@ -32,18 +32,57 @@
     "bindings": [{ "name": "CONTACT_GATE", "class_name": "ContactGate" }]
   },
   "vars": {
+    "CHMEETINGS_API": "https://api.chmeetings.com/api/v1",
     "TURNSTILE_HOSTNAMES": "www.kqdm.org,kqdm.org,kqdm.christine-james.workers.dev"
   },
-  // The People key is only installed on the private processor, never here.
+  // CHMEETINGS_API_KEY serves Events and People. It needs people:write at the parent church to create people.
   "secrets": {
-    "required": ["CHMEETINGS_API_KEY", "CONTACT_PROCESSOR_TOKEN", "CONTACT_GATE_KEY", "CONTACT_SEND_TO", "TURNSTILE_SECRET"]
+    "required": ["CHMEETINGS_API_KEY", "CONTACT_GATE_KEY", "CONTACT_SEND_TO", "TURNSTILE_SECRET"]
+  },
+  "env": {
+    "development": {
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": {
+        "CHMEETINGS_API": "https://api.chmeetings.com/api/v1",
+        "TURNSTILE_HOSTNAMES": "*"
+      },
+      "secrets": {
+        "required": ["CHMEETINGS_API_KEY", "CONTACT_GATE_KEY", "CONTACT_SEND_TO", "TURNSTILE_SECRET"]
+      },
+      "durable_objects": {
+        "bindings": [{ "name": "CONTACT_GATE", "class_name": "ContactGate" }]
+      },
+      // Only the mail binding is remote. Use a controlled test inbox for CONTACT_SEND_TO.
+      "send_email": [
+        { "name": "EMAIL", "remote": true, "allowed_sender_addresses": ["website@notify.kqdm.org"] }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "kqdm",
+          "database_id": "eb710ccd-59c6-4a3b-be45-a746e3eda2fc",
+          "migrations_dir": "migrations"
+        }
+      ]
+    }
   },
   "observability": {
     "enabled": true
   },
   // Used by `wrangler preview`, which Workers Builds runs for non-production branches.
-  // Use a separate Events cache. Check Preview Base and existing branch secrets before publishing.
+  // Only this branch's stable Preview URL can submit. Previews get secrets from Previews Base when created.
   "previews": {
+    "vars": {
+      "CHMEETINGS_API": "https://api.chmeetings.com/api/v1",
+      "TURNSTILE_HOSTNAMES": "feature-fix-cf-build-update-packages-kqdm.christine-james.workers.dev"
+    },
+    "durable_objects": {
+      "bindings": [{ "name": "CONTACT_GATE", "class_name": "ContactGate" }]
+    },
+    "send_email": [
+      { "name": "EMAIL", "allowed_sender_addresses": ["website@notify.kqdm.org"] }
+    ],
     "d1_databases": [
       {
         "binding": "DB",

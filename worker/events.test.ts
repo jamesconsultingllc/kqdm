@@ -25,7 +25,9 @@ class FakeDb {
   }
 }
 
-const envWith = (db: FakeDb): EventsEnv => ({ DB: db as unknown as D1Database, CHMEETINGS_API_KEY: "test-key" });
+const envWith = (db: FakeDb): EventsEnv => ({
+  DB: db as unknown as D1Database, CHMEETINGS_API: "https://crm.example.org/api/v1/", CHMEETINGS_API_KEY: "test-key",
+});
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
@@ -102,6 +104,7 @@ describe("GET /api/events", () => {
     expect(paths).toEqual(["/api/v1/events", "/api/v1/events/7/occurrences"]);
     for (const [, options] of fetcher.mock.calls) expect(options.redirect).toBe("error");
     const [listUrl, init] = fetcher.mock.calls[0];
+    expect(new URL(listUrl).origin).toBe("https://crm.example.org");
     const params = new URL(listUrl).searchParams;
     expect([params.get("from"), params.get("to")]).toEqual(["2026-12-27", "2027-06-27"]);
     expect(listUrl).not.toContain("test-key");
@@ -268,7 +271,7 @@ describe("GET /api/events", () => {
 
   it("does not call ChMeetings when the API key is missing", async () => {
     const fetcher = chmeetings();
-    const response = await handleEvents(get(), { DB: new FakeDb() as unknown as D1Database }, { fetcher, now: () => NOW });
+    const response = await handleEvents(get(), { ...envWith(new FakeDb()), CHMEETINGS_API_KEY: undefined }, { fetcher, now: () => NOW });
     expect(response.status).toBe(503);
     expect(fetcher).not.toHaveBeenCalled();
   });

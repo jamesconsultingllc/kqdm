@@ -1,14 +1,13 @@
 import { z } from "zod";
 import { churchToday, type PublicEvent, type PublicEventsResponse } from "../src/lib/public-events";
-import { readBoundedJson } from "../supabase/functions/_shared/contact-request";
+import { ChMeetings } from "./chmeetings";
+import { readBoundedJson } from "./json";
 import { errorResponse, jsonResponse } from "./http";
 
-const API_BASE = "https://api.chmeetings.com/api/v1";
 const WINDOW_MONTHS = 6;
 const PAGE_SIZE = 100;
 const MAX_PAGES = 5;
 const MAX_RECURRING_LOOKUPS = 20;
-const UPSTREAM_TIMEOUT_MS = 8_000;
 // ChMeetings allows 100 requests per 20 seconds per key, so visitors read a shared D1 copy.
 const FRESH_FOR_MS = 15 * 60_000;
 const MAX_CACHE_AGE_MS = 60 * 60_000;
@@ -63,7 +62,7 @@ type ChmOccurrence = z.infer<typeof occurrenceSchema>;
 
 type Fetcher = (input: string, init: RequestInit) => Promise<Response>;
 
-export type EventsEnv = { DB: D1Database; CHMEETINGS_API_KEY?: string };
+export type EventsEnv = { DB: D1Database; CHMEETINGS_API: string; CHMEETINGS_API_KEY?: string };
 
 export type EventsDeps = { fetcher?: Fetcher; now?: () => Date };
 
@@ -246,15 +245,9 @@ const sortKey = (event: PublicEvent) => `${event.date}T${event.startTime ?? "00:
 
 // ---------- ChMeetings ----------
 
-async function getPage<T>(fetcher: Fetcher, apiKey: string, path: string,
-  params: { from: string; to: string; page: number; page_size: number }, item: z.ZodType<T>) {
-  const url = new URL(`${API_BASE}${path}`);
-  for (const [name, value] of Object.entries(params)) url.searchParams.set(name, String(value));
-  const response = await fetcher(url.toString(), {
-    headers: { apikey: apiKey, Accept: "application/json" },
-    redirect: "error",
-    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-  });
+async function getPage<T>(api: ChMeetings, params: { from: string; to: string; page: number; page_size: number },
+  item: z.ZodType<T>, eventId?: number) {
+  const response = await api.events(params, eventId);
   if (response.status !== 200) throw new UpstreamError(response.status);
   const body = await readBoundedJson(response, params.page_size === 1 ? 256_000 : 2_000_000);
   if (body.status !== 200) throw new Error("Unreadable calendar response");
@@ -269,12 +262,12 @@ async function getPage<T>(fetcher: Fetcher, apiKey: string, path: string,
 
 // Only events marked "public" in ChMeetings leave the Worker; members-only and internal events never do.
 // Weekly repeating events are left off too.
-export async function loadPublicEvents(apiKey: string, today: string, fetcher: Fetcher): Promise<PublicEvent[]> {
+export async function loadPublicEvents(api: ChMeetings, today: string): Promise<PublicEvent[]> {
   const to = shiftDate(today, { months: WINDOW_MONTHS });
   const listed: ChmEvent[] = [];
   let total: number | undefined;
   for (let page = 1; page <= MAX_PAGES; page++) {
-    const { data, complete, total: reported } = await getPage(fetcher, apiKey, "/events", { from: today, to, page, page_size: PAGE_SIZE }, eventSchema);
+    const { data, complete, total: reported } = await getPage(api, { from: today, to, page, page_size: PAGE_SIZE }, eventSchema);
     if (page > 1 && reported !== total) throw new Error("Calendar paging changed during refresh");
     total = reported;
     listed.push(...data);
@@ -289,8 +282,7 @@ export async function loadPublicEvents(apiKey: string, today: string, fetcher: F
   const recurring = publicEvents.filter((event) => event.recurrence);
   if (recurring.length > MAX_RECURRING_LOOKUPS) throw new Error("Calendar exceeds the occurrence lookup limit");
   const repeating = await Promise.all(recurring.map(async (event) => {
-    const { data: [occurrence] } = await getPage(fetcher, apiKey, `/events/${event.id}/occurrences`,
-      { from: today, to, page: 1, page_size: 1 }, occurrenceSchema);
+    const { data: [occurrence] } = await getPage(api, { from: today, to, page: 1, page_size: 1 }, occurrenceSchema, event.id);
     return occurrence ? nextOccurrence(event, occurrence) : null;
   }));
   const oneTime = publicEvents.filter((event) => !event.recurrence).map(oneTimeEvent);
@@ -352,7 +344,8 @@ export async function handleEvents(request: Request, env: EventsEnv, deps: Event
   }
 
   try {
-    const events = await loadPublicEvents(env.CHMEETINGS_API_KEY, churchToday(now), fetcher);
+    const api = new ChMeetings(env.CHMEETINGS_API, env.CHMEETINGS_API_KEY, fetcher);
+    const events = await loadPublicEvents(api, churchToday(now));
     const body = JSON.stringify({ events, updatedAt: now.toISOString() } satisfies PublicEventsResponse);
     await writeCache(env.DB, body, now.getTime());
     return success(body);

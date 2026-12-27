@@ -1,8 +1,3 @@
-export const PROFILE_WRITE_HEADER = "X-Contact-Profile-Write";
-export const CREATE_CLAIM_HEADER = "X-Contact-Create-Claim";
-export const CREATE_CLAIM_URL = "https://kqdm.christine-james.workers.dev/api/contact/claim";
-export const CREATE_CLAIM = /^([0-9a-f]{64})\.[0-9a-f-]{36}$/;
-
 export function isContactKey(value: string | undefined): value is string {
   return typeof value === "string" && /^[0-9a-f]{64}$/i.test(value);
 }

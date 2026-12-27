@@ -34,12 +34,11 @@ async function sendContact(body: ContactInput, token: string) {
   }
   const result: unknown = await response.json();
   if (typeof result !== "object" || result === null || Object.keys(result).length !== 1) return "failed";
-  if ("testVerified" in result && result.testVerified === true) return "tested";
   return "ok" in result && result.ok === true ? "sent" : "failed";
 }
 
 const Contact = () => {
-  const [status, setStatus] = useState<"idle" | "invalid" | "sending" | "unverified" | "failed" | "tested" | "sent" | "reset">("idle");
+  const [status, setStatus] = useState<"idle" | "invalid" | "sending" | "unverified" | "failed" | "sent" | "reset">("idle");
   const [errors, setErrors] = useState<Partial<Record<keyof ContactInput, string>>>({});
   const form = useRef<HTMLFormElement>(null);
   const verification = useRef<ContactVerification>(null);
@@ -49,7 +48,7 @@ const Contact = () => {
 
   useLayoutEffect(() => {
     if (status === "invalid") form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-    if ((status === "failed" || status === "unverified" || status === "tested") && actions.current?.contains(document.activeElement)) {
+    if ((status === "failed" || status === "unverified") && actions.current?.contains(document.activeElement)) {
       actions.current.scrollIntoView({ block: "nearest", behavior: "instant" });
     }
     if (status === "sent") confirmation.current?.focus();
@@ -169,9 +168,8 @@ const Contact = () => {
                 <div hidden><label htmlFor="website">Leave this empty</label><input id="website" name="trap" tabIndex={-1} autoComplete="off" maxLength={200} readOnly={sending} /></div>
                 <ContactTurnstile ref={verification} />
                 <div ref={actions} className="scroll-my-3">
-                  <p role="status" className={status === "tested" ? "text-sm mb-6" : "sr-only"}>
-                    {status === "tested" ? "Local verification passed. No message was sent." :
-                      sending ? "Sending your message…" : status === "invalid" ? "Please correct the errors in the form." : ""}
+                  <p role="status" className="sr-only">
+                    {sending ? "Sending your message…" : status === "invalid" ? "Please correct the errors in the form." : ""}
                   </p>
                   <p role="alert" className="text-destructive text-sm not-empty:mb-6">
                     {status === "unverified" || status === "failed" ? deliveryMessages[status] : null}

@@ -1,9 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
-import type { ContactIdentity } from "../supabase/functions/_shared/contact-identity";
-import { CREATE_CLAIM, CREATE_CLAIM_HEADER, PROFILE_WRITE_HEADER } from "../supabase/functions/_shared/contact-request";
-import { errorResponse } from "./http";
+import type { ContactIdentity } from "../src/lib/contact-identity";
+import { ChMeetings } from "./chmeetings";
 
-const PROCESSOR = "https://c--18acae71-c7d5-4590-98a8-64f39f2bee71-prod.lovable.cloud/functions/v1/submit-contact";
 const WINDOW_MS = 60_000;
 const MAX_ATTEMPTS = 5;
 const PENDING = "pendingProfile";
@@ -11,7 +9,6 @@ type ProfileResult = "confirmed" | "pending" | "failed";
 
 export class ContactGate extends DurableObject<Env> {
   private inFlight?: Promise<ProfileResult>;
-  private createClaim?: string;
 
   // The admission read, decision and write are synchronous.
   async admit(): Promise<boolean> {
@@ -39,74 +36,47 @@ export class ContactGate extends DurableObject<Env> {
   // Overlapping submissions for the same email share only the lookup/create, never the email send.
   async resolvePerson(identity: ContactIdentity): Promise<ProfileResult> {
     this.inFlight ??= this.processProfile(identity).finally(() => {
-      this.createClaim = undefined;
       this.inFlight = undefined;
     });
     return this.inFlight;
   }
 
-  // Only a processor that completed the lookup can claim this attempt. Restarting revokes unused claims.
-  async claimCreate(claim: string): Promise<boolean> {
-    const encoder = new TextEncoder();
-    if (!this.createClaim || !CREATE_CLAIM.test(claim) ||
-        !crypto.subtle.timingSafeEqual(encoder.encode(claim), encoder.encode(this.createClaim))) return false;
-    this.createClaim = undefined;
-    // The output gate persists the marker before the processor can issue its POST.
-    this.ctx.storage.kv.put(PENDING, true);
-    return true;
-  }
-
+  // ChMeetings has no create-if-absent operation. After a write that may have happened, this address only
+  // looks up until an exact match appears, so a lost response or restart never creates the same person twice.
   private async processProfile(identity: ContactIdentity): Promise<ProfileResult> {
-    const { kv } = this.ctx.storage;
-    const lookupOnly = kv.get<boolean>(PENDING) === true;
-    const headers = new Headers({ Authorization: `Bearer ${this.env.CONTACT_PROCESSOR_TOKEN}`, "Content-Type": "application/json" });
-    if (!lookupOnly) {
-      this.createClaim = `${this.ctx.id.toString()}.${crypto.randomUUID()}`;
-      headers.set(CREATE_CLAIM_HEADER, this.createClaim);
+    const { storage } = this.ctx;
+    const pending = storage.kv.get<boolean>(PENDING) === true;
+    const signal = AbortSignal.timeout(12_000);
+    let api: ChMeetings;
+    try {
+      api = new ChMeetings(this.env.CHMEETINGS_API, this.env.CHMEETINGS_API_KEY ?? "");
+    } catch {
+      console.error("Contact configuration missing or invalid: CHMEETINGS_API, CHMEETINGS_API_KEY.");
+      return "failed";
     }
-    const response = await fetch(PROCESSOR, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(lookupOnly ? { lookupOnly, email: identity.email } : identity),
-      redirect: "error",
-      signal: AbortSignal.timeout(15_000),
-    }).catch(() => {
-      // Do not let the runtime log an upstream exception across the RPC boundary.
-      console.error("Contact processor response unavailable.");
-      return null;
-    });
-    if (!response) return "failed";
-    const write = response.headers.get(PROFILE_WRITE_HEADER);
-    // A completed retry lookup can release the message to staff, but never authorize another create.
-    if (lookupOnly && response.status === 404 && write === "none") return "pending";
-    if (write === "none") {
-      if (!lookupOnly || response.status === 204) kv.delete(PENDING);
-      return response.status === 204 ? "confirmed" : "failed";
+    try {
+      if (await api.hasPerson(identity.email, signal)) {
+        storage.kv.delete(PENDING);
+        return "confirmed";
+      }
+    } catch {
+      // Fetch and schema errors may include the address, other people's records or the key.
+      console.error("Contact profile lookup failed.");
+      return "failed";
     }
-    return response.status === 204 && !lookupOnly && write === "created" && kv.get(PENDING) === true
-      ? "confirmed" : "failed";
-  }
-}
+    // A completed lookup after an uncertain write releases the message to staff, but never creates again.
+    if (pending) return "pending";
 
-export async function handleCreateClaim(request: Request, gates: Env["CONTACT_GATE"]): Promise<Response> {
-  if (request.method !== "POST") return errorResponse(request, 405, "Method not allowed.", { Allow: "POST" });
-  const denied = () => errorResponse(request, 403, "Forbidden.");
-  const authorization = request.headers.get("Authorization");
-  if (!authorization?.startsWith("Bearer ")) return denied();
-  const claim = authorization.slice(7);
-  const match = CREATE_CLAIM.exec(claim);
-  if (!match) return denied();
-  let id: DurableObjectId;
-  try {
-    id = gates.idFromString(match[1]);
-  } catch {
-    return denied();
-  }
-  try {
-    if (!await gates.get(id).claimCreate(claim)) return denied();
-    return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
-  } catch {
-    console.error("Contact creation claim could not be confirmed.");
-    return errorResponse(request, 503, "Unavailable.");
+    storage.kv.put(PENDING, true);
+    await storage.sync();
+    try {
+      const result = await api.createPerson(identity, signal);
+      if (result === "created") return "confirmed";
+      if (result === "rejected") storage.kv.delete(PENDING);
+      console.error("Contact profile creation was not confirmed.");
+    } catch {
+      console.error("Contact profile creation result is unknown.");
+    }
+    return "failed";
   }
 }

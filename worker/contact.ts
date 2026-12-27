@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { contactSchema, type ContactInput } from "../src/lib/contact-schema";
-import { isContactKey, readBoundedJson } from "../supabase/functions/_shared/contact-request";
+import { isContactKey, readBoundedJson } from "./json";
 import { errorResponse, jsonResponse } from "./http";
 
-const LIVE_ORIGINS = ["https://www.kqdm.org", "https://kqdm.org", "https://kqdm.christine-james.workers.dev"];
 const recipientSchema = z.email().max(254);
-type ContactEnv = Pick<Env, "EMAIL" | "CONTACT_SEND_TO" | "CONTACT_GATE" | "CONTACT_GATE_KEY" | "CONTACT_PROCESSOR_TOKEN" | "TURNSTILE_HOSTNAMES" | "TURNSTILE_SECRET">;
+type ContactEnv = Pick<Env, "EMAIL" | "CONTACT_SEND_TO" | "CONTACT_GATE" | "CONTACT_GATE_KEY" | "CHMEETINGS_API_KEY" | "TURNSTILE_SECRET"> & {
+  CHMEETINGS_API: string;
+  TURNSTILE_HOSTNAMES: string;
+};
 
 // Keep verification separate from the visitor's fields and the honeypot discard path.
 const submission = contactSchema.extend({ "cf-turnstile-response": z.unknown().optional() });
@@ -16,15 +18,13 @@ const verifiedResponse = z.object({
   "error-codes": z.array(z.string()).max(0).optional(),
 });
 
-async function verifyContact(token: unknown, secret: string, ip?: string): Promise<z.infer<typeof verifiedResponse> | "rejected" | "unavailable"> {
+async function verifyContact(token: unknown, secret: string, ip: string): Promise<z.infer<typeof verifiedResponse> | "rejected" | "unavailable"> {
   if (typeof token !== "string" || token.length > 2048 || !token.trim()) return "rejected";
   try {
-    const params = new URLSearchParams({ secret, response: token });
-    if (ip) params.set("remoteip", ip);
     const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: params,
+      body: new URLSearchParams({ secret, response: token, remoteip: ip }),
       redirect: "error",
       signal: AbortSignal.timeout(10_000),
     });
@@ -68,11 +68,10 @@ export async function handleContact(request: Request, env: ContactEnv): Promise<
   const unavailable = () => errorResponse(request, 503, "Unable to send your message. Please try again.");
   const rejected = () => errorResponse(request, 403, "Verification failed. Please try again.");
   if (request.method !== "POST") return errorResponse(request, 405, "Method not allowed.", { Allow: "POST" });
-  const { origin, hostname } = new URL(request.url);
-  if (request.headers.get("Origin") !== origin) return errorResponse(request, 403, "Forbidden.");
-  // Cloudflare's three public dummy secrets are for loopback verification only.
-  const testOnly = /^[123]x0{31}AA$/.test(env.TURNSTILE_SECRET);
-  if (testOnly ? !["localhost", "127.0.0.1"].includes(hostname) : !LIVE_ORIGINS.includes(origin)) return unavailable();
+  const { origin, hostname, protocol } = new URL(request.url);
+  if (!["http:", "https:"].includes(protocol) || request.headers.get("Origin") !== origin) {
+    return errorResponse(request, 403, "Forbidden.");
+  }
 
   const body = await readBoundedJson(request);
   if (body.status !== 200) return errorResponse(request, body.status, "Invalid request.");
@@ -82,26 +81,32 @@ export async function handleContact(request: Request, env: ContactEnv): Promise<
   const { firstName, lastName, phone, email, trap } = contact;
   if (trap) return success();
 
-  if (testOnly) {
-    // Dummy responses have no action. Never let one reach admission, ChMeetings or mail.
-    if (token !== "XXXX.DUMMY.TOKEN.XXXX") return rejected();
-    const check = await verifyContact(token, env.TURNSTILE_SECRET);
-    if (check === "unavailable") return unavailable();
-    if (check === "rejected" || check.hostname !== "example.com" || check.action !== undefined) return rejected();
-    return jsonResponse(request, '{"testVerified":true}', 200, { "Cache-Control": "no-store" });
-  }
-
   const ip = request.headers.get("CF-Connecting-IP");
   const recipient = recipientSchema.safeParse(env.CONTACT_SEND_TO);
-  const approved = env.TURNSTILE_HOSTNAMES?.split(",").some((host) => host.trim() === hostname);
-  if (!recipient.success || !approved || !env.TURNSTILE_SECRET?.trim() || !ip || !isContactKey(env.CONTACT_PROCESSOR_TOKEN) ||
-      !isContactKey(env.CONTACT_GATE_KEY) || !env.CONTACT_GATE || !env.EMAIL) {
-    console.error("Contact service is not configured.");
+  const hosts = env.TURNSTILE_HOSTNAMES?.trim();
+  const approved = hosts === "*" || (origin === `https://${hostname}` && hosts?.split(",").some((host) => host.trim() === hostname));
+  const dummy = /^[123]x0{31}AA$/.test(env.TURNSTILE_SECRET);
+  const invalid = [
+    !approved && "TURNSTILE_HOSTNAMES",
+    (!env.TURNSTILE_SECRET?.trim() || (dummy && hosts !== "*")) && "TURNSTILE_SECRET",
+    !env.CHMEETINGS_API?.trim() && "CHMEETINGS_API",
+    !env.CHMEETINGS_API_KEY?.trim() && "CHMEETINGS_API_KEY",
+    !isContactKey(env.CONTACT_GATE_KEY) && "CONTACT_GATE_KEY",
+    !env.CONTACT_GATE && "CONTACT_GATE",
+    !env.EMAIL && "EMAIL",
+  ].filter(Boolean);
+  if (!recipient.success || !ip || invalid.length) {
+    if (!recipient.success) invalid.push("CONTACT_SEND_TO");
+    if (!ip) invalid.push("CF-Connecting-IP");
+    console.error(`Contact configuration missing or invalid: ${invalid.join(", ")}.`);
     return unavailable();
   }
+  // Cloudflare's public test keys return example.com without an action, regardless of the site's hostname.
+  if (dummy && token !== "XXXX.DUMMY.TOKEN.XXXX") return rejected();
   const verification = await verifyContact(token, env.TURNSTILE_SECRET, ip);
   if (verification === "unavailable") return unavailable();
-  if (verification === "rejected" || verification.hostname !== hostname || verification.action !== "contact") return rejected();
+  if (verification === "rejected" || verification.hostname !== (dummy ? "example.com" : hostname) ||
+      verification.action !== (dummy ? undefined : "contact")) return rejected();
   let stage = "admission";
   try {
     const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.CONTACT_GATE_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -113,7 +118,7 @@ export async function handleContact(request: Request, env: ContactEnv): Promise<
     stage = "profile";
     const profile = await person.resolvePerson({ firstName, lastName, email, phone });
     if (profile !== "confirmed" && profile !== "pending") {
-      console.error("Contact processor did not confirm success.");
+      console.error("Contact profile was not confirmed.");
       return unavailable();
     }
     stage = "email";
