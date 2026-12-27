@@ -1,4 +1,6 @@
+import { z } from "zod";
 import { churchToday, type PublicEvent, type PublicEventsResponse } from "../src/lib/public-events";
+import { readBoundedJson } from "../supabase/functions/_shared/contact-request";
 import { errorResponse, jsonResponse } from "./http";
 
 const API_BASE = "https://api.chmeetings.com/api/v1";
@@ -17,49 +19,47 @@ const MAX_TITLE = 200;
 const MAX_LOCATION = 300;
 const MAX_DESCRIPTION = 600;
 
-type Nullable<T> = T | null | undefined;
+const text = z.string().nullish();
+const count = z.union([z.number(), z.string().regex(/^\d+$/).transform(Number)]).pipe(z.int().nonnegative());
+const recurrence = z.object({
+  recurrence_pattern: text,
+  frequency: text,
+  interval: count.nullish(),
+  monthly: z.object({
+    type: text,
+    by_month_day: count.nullish(),
+    by_set_positions: z.array(text).nullish(),
+    by_week_day: text,
+  }).nullish(),
+});
+const details = z.object({
+  title: text,
+  description: text,
+  image_url: text,
+  location: z.object({ name: text, formatted_address: text }).nullish(),
+});
+const eventSchema = details.extend({
+  id: count,
+  start_date: text,
+  schedule: z.object({
+    all_day: z.boolean().nullish(),
+    start_time: text,
+    end_time: text,
+    duration_days: count.nullish(),
+  }).nullish(),
+  recurrence: recurrence.nullish(),
+  visibility: z.string(),
+});
+const occurrenceSchema = details.extend({ start: z.string(), end: text });
+const pageEnvelope = z.object({
+  status_code: z.literal([200, "200"]).optional(),
+  errors: z.array(z.string()).max(0).nullish(),
+  paging: z.object({ page: count, page_size: count, total_count: count }).optional(),
+});
 
-type ChmLocation = { name?: Nullable<string>; formatted_address?: Nullable<string> };
-
-type ChmRecurrence = {
-  recurrence_pattern?: Nullable<string>;
-  frequency?: Nullable<string>;
-  interval?: Nullable<number | string>;
-  monthly?: Nullable<{
-    type?: Nullable<string>;
-    by_month_day?: Nullable<number | string>;
-    by_set_positions?: Nullable<Nullable<string>[]>;
-    by_week_day?: Nullable<string>;
-  }>;
-};
-
-type ChmEvent = {
-  id?: Nullable<number | string>;
-  title?: Nullable<string>;
-  description?: Nullable<string>;
-  start_date?: Nullable<string>;
-  schedule?: Nullable<{
-    all_day?: Nullable<boolean>;
-    start_time?: Nullable<string>;
-    end_time?: Nullable<string>;
-    duration_days?: Nullable<number | string>;
-  }>;
-  recurrence?: Nullable<ChmRecurrence>;
-  location?: Nullable<ChmLocation>;
-  visibility?: Nullable<string>;
-  image_url?: Nullable<string>;
-};
-
-type ChmOccurrence = {
-  title?: Nullable<string>;
-  description?: Nullable<string>;
-  start?: Nullable<string>;
-  end?: Nullable<string>;
-  image_url?: Nullable<string>;
-  location?: Nullable<ChmLocation>;
-};
-
-type ChmPage<T> = { data?: Nullable<T[]> };
+type ChmRecurrence = z.input<typeof recurrence>;
+type ChmEvent = z.infer<typeof eventSchema>;
+type ChmOccurrence = z.infer<typeof occurrenceSchema>;
 
 type Fetcher = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -93,7 +93,8 @@ function validTime(value: unknown): string | null {
 
 function shiftDate(date: string, { days = 0, months = 0 }: { days?: number; months?: number }): string {
   const [year, month, day] = date.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1 + months, day + days)).toISOString().slice(0, 10);
+  const lastDay = new Date(Date.UTC(year, month + months, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month - 1 + months, Math.min(day, lastDay) + days)).toISOString().slice(0, 10);
 }
 
 function toInteger(value: unknown): number | null {
@@ -103,8 +104,7 @@ function toInteger(value: unknown): number | null {
 }
 
 function durationDays(event: ChmEvent): number {
-  const days = toInteger(event.schedule?.duration_days) ?? 0;
-  return Math.min(Math.max(days, 0), 31);
+  return Math.min(event.schedule?.duration_days ?? 0, 31);
 }
 
 // ---------- Text ----------
@@ -194,7 +194,7 @@ export function describeRecurrence(recurrence: ChmRecurrence): string {
 }
 
 // Weekly services are already listed under Service Times, so the Events page leaves them off.
-function isWeekly(recurrence: Nullable<ChmRecurrence>): boolean {
+function isWeekly(recurrence: ChmEvent["recurrence"]): boolean {
   if (!recurrence) return false;
   return recurrence.frequency?.toLowerCase() === "weekly" || /(^|;)FREQ=WEEKLY(;|$)/i.test(recurrence.recurrence_pattern ?? "");
 }
@@ -203,16 +203,15 @@ function isWeekly(recurrence: Nullable<ChmRecurrence>): boolean {
 
 type Timing = Pick<PublicEvent, "date" | "endDate" | "startTime" | "endTime">;
 
-function toPublicEvent(event: ChmEvent, timing: Timing, details: ChmOccurrence): PublicEvent | null {
-  const id = toInteger(event.id);
+function toPublicEvent(event: ChmEvent, timing: Timing, details: ChmEvent | ChmOccurrence): PublicEvent | null {
   const title = cleanText(details.title ?? event.title, MAX_TITLE);
-  if (id === null || !title) return null;
+  if (!title) return null;
   const location = details.location ?? event.location;
   const name = cleanText(location?.name, MAX_LOCATION);
   const address = cleanText(location?.formatted_address, MAX_LOCATION);
   const description = details.description ?? event.description;
   return {
-    id: String(id),
+    id: String(event.id),
     title,
     description: typeof description === "string" ? truncate(htmlToText(description), MAX_DESCRIPTION) : "",
     ...timing,
@@ -222,21 +221,20 @@ function toPublicEvent(event: ChmEvent, timing: Timing, details: ChmOccurrence):
   };
 }
 
-function oneTimeEvent(event: ChmEvent, today: string): PublicEvent | null {
+function oneTimeEvent(event: ChmEvent): PublicEvent | null {
   const date = validDate(event.start_date);
   if (!date) return null;
   const endDate = shiftDate(date, { days: durationDays(event) });
-  if (endDate < today) return null;
   const startTime = event.schedule?.all_day ? null : validTime(event.schedule?.start_time);
   const endTime = startTime ? validTime(event.schedule?.end_time) : null;
-  return toPublicEvent(event, { date, endDate, startTime, endTime }, {});
+  return toPublicEvent(event, { date, endDate, startTime, endTime }, event);
 }
 
 function nextOccurrence(event: ChmEvent, occurrence: ChmOccurrence): PublicEvent | null {
-  const [startDate, startClock] = (occurrence.start ?? "").split("T");
+  const [startDate, startClock] = occurrence.start.split("T");
   const date = validDate(startDate);
   if (!date) return null;
-  const startTime = validTime(startClock);
+  const startTime = event.schedule?.all_day ? null : validTime(startClock);
   const endTime = startTime ? validTime((occurrence.end ?? "").split("T")[1]) : null;
   return toPublicEvent(event, { date, endDate: shiftDate(date, { days: durationDays(event) }), startTime, endTime }, occurrence);
 }
@@ -245,7 +243,8 @@ const sortKey = (event: PublicEvent) => `${event.date}T${event.startTime ?? "00:
 
 // ---------- ChMeetings ----------
 
-async function getJson<T>(fetcher: Fetcher, apiKey: string, path: string, params: Record<string, string | number>): Promise<T> {
+async function getPage<T>(fetcher: Fetcher, apiKey: string, path: string,
+  params: { from: string; to: string; page: number; page_size: number }, item: z.ZodType<T>) {
   const url = new URL(`${API_BASE}${path}`);
   for (const [name, value] of Object.entries(params)) url.searchParams.set(name, String(value));
   const response = await fetcher(url.toString(), {
@@ -253,8 +252,16 @@ async function getJson<T>(fetcher: Fetcher, apiKey: string, path: string, params
     redirect: "error",
     signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
   });
-  if (!response.ok) throw new UpstreamError(response.status);
-  return (await response.json()) as T;
+  if (response.status !== 200) throw new UpstreamError(response.status);
+  const body = await readBoundedJson(response, params.page_size === 1 ? 256_000 : 2_000_000);
+  if (body.status !== 200) throw new Error("Unreadable calendar response");
+  const { data, paging } = pageEnvelope.extend({ data: z.array(item).max(params.page_size) }).parse(body.data);
+  const offset = (params.page - 1) * params.page_size;
+  if (paging && (paging.page !== params.page || paging.page_size !== params.page_size ||
+      data.length !== Math.min(params.page_size, paging.total_count - offset))) {
+    throw new Error("Incomplete calendar response");
+  }
+  return { data, complete: paging ? offset + data.length === paging.total_count : data.length < params.page_size };
 }
 
 // Only events marked "public" in ChMeetings leave the Worker; members-only and internal events never do.
@@ -263,23 +270,22 @@ export async function loadPublicEvents(apiKey: string, today: string, fetcher: F
   const to = shiftDate(today, { months: WINDOW_MONTHS });
   const listed: ChmEvent[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
-    const body = await getJson<ChmPage<ChmEvent>>(fetcher, apiKey, "/events", { from: today, to, page, page_size: PAGE_SIZE });
-    const data = body.data ?? [];
+    const { data, complete } = await getPage(fetcher, apiKey, "/events", { from: today, to, page, page_size: PAGE_SIZE }, eventSchema);
     listed.push(...data);
-    if (data.length < PAGE_SIZE) break;
+    if (complete) break;
   }
 
   const publicEvents = listed.filter((event) => event.visibility === "public" && !isWeekly(event.recurrence));
-  const recurring = publicEvents.filter((event) => event.recurrence && toInteger(event.id) !== null).slice(0, MAX_RECURRING_LOOKUPS);
+  const recurring = publicEvents.filter((event) => event.recurrence).slice(0, MAX_RECURRING_LOOKUPS);
   const repeating = await Promise.all(recurring.map(async (event) => {
-    const body = await getJson<ChmPage<ChmOccurrence>>(fetcher, apiKey, `/events/${toInteger(event.id)}/occurrences`, { from: today, to, page: 1, page_size: 1 });
-    const occurrence = body.data?.[0];
+    const { data: [occurrence] } = await getPage(fetcher, apiKey, `/events/${event.id}/occurrences`,
+      { from: today, to, page: 1, page_size: 1 }, occurrenceSchema);
     return occurrence ? nextOccurrence(event, occurrence) : null;
   }));
-  const oneTime = publicEvents.filter((event) => !event.recurrence).map((event) => oneTimeEvent(event, today));
+  const oneTime = publicEvents.filter((event) => !event.recurrence).map(oneTimeEvent);
 
   return [...oneTime, ...repeating]
-    .filter((event): event is PublicEvent => event !== null)
+    .filter((event): event is PublicEvent => event !== null && event.endDate >= today && event.date <= to)
     .sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
     .slice(0, MAX_EVENTS);
 }

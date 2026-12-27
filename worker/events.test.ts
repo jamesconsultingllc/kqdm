@@ -131,6 +131,64 @@ describe("GET /api/events", () => {
     expect(empty.headers.get("Cache-Control")).toBe("no-store");
   });
 
+  it("never replaces a good calendar with a malformed or failed HTTP 200 page", async () => {
+    const db = new FakeDb();
+    const cached = { events: [{ title: "Last good event" }], updatedAt: "cached" };
+    db.row = { body: JSON.stringify(cached), fetched_at: NOW.getTime() - 60 * 60_000 };
+    for (const body of [
+      { data: null }, {}, { data: [{}] }, { status_code: "503", data: [] },
+      { errors: ["upstream failure"], data: [] },
+      { paging: { page: 1, page_size: 100, total_count: 1 }, data: [] },
+    ]) {
+      const response = await handleEvents(get(), envWith(db), { now: () => NOW, fetcher: async () => json(body) });
+      expect(await response.json()).toEqual(cached);
+      expect(db.writes).toBe(0);
+    }
+    const fetcher = async (url: string) => json(url.includes("/occurrences")
+      ? { status_code: 500, data: null } : { data: upstreamEvents });
+    const stale = await handleEvents(get(), envWith(db), { fetcher, now: () => NOW });
+    expect(await stale.json()).toEqual(cached);
+    expect(db.writes).toBe(0);
+    const unavailable = await handleEvents(get(), envWith(new FakeDb()), { fetcher, now: () => NOW });
+    expect(unavailable.status).toBe(503);
+    expect(unavailable.headers.get("Cache-Control")).toBe("no-store");
+
+    const empty = await handleEvents(get(), envWith(db), {
+      now: () => NOW, fetcher: async () => json({ status_code: "200", errors: null, data: [] }),
+    });
+    expect(await empty.json()).toEqual({ events: [], updatedAt: NOW.toISOString() });
+    expect(db.writes).toBe(1);
+  });
+
+  it("clamps the six-month window and keeps only events overlapping it", async () => {
+    const db = new FakeDb();
+    const fetcher = vi.fn(async (url: string) => json({ data: url.includes("/occurrences")
+      ? [{ start: "2027-07-01T09:00:00" }]
+      : [
+        { ...upstreamEvents[0], start_date: "2026-12-30", schedule: { duration_days: 2 } },
+        { ...upstreamEvents[0], id: 2, start_date: "2027-06-30" },
+        { ...upstreamEvents[0], id: 3, start_date: "2027-07-01" },
+        upstreamEvents[6],
+      ] }));
+    const response = await handleEvents(get(), envWith(db), {
+      fetcher, now: () => new Date("2026-12-31T18:00:00Z"),
+    });
+    for (const [url] of fetcher.mock.calls) expect(new URL(url).searchParams.get("to")).toBe("2027-06-30");
+    expect(await response.json()).toMatchObject({
+      events: [{ date: "2026-12-30", endDate: "2027-01-01" }, { date: "2027-06-30" }],
+    });
+  });
+
+  it("honors all-day schedules even if an occurrence supplies midnight timestamps", async () => {
+    const fetcher = async (url: string) => json({ data: url.includes("/occurrences")
+      ? [{ start: "2027-01-09T00:00:00", end: "2027-01-10T00:00:00" }]
+      : [{ ...upstreamEvents[6], schedule: { all_day: true, duration_days: "1" } }] });
+    const response = await handleEvents(get(), envWith(new FakeDb()), { fetcher, now: () => NOW });
+    expect(await response.json()).toMatchObject({
+      events: [{ date: "2027-01-09", endDate: "2027-01-10", startTime: null, endTime: null }],
+    });
+  });
+
   it("does not call ChMeetings when the API key is missing", async () => {
     const fetcher = chmeetings();
     const response = await handleEvents(get(), { DB: new FakeDb() as unknown as D1Database }, { fetcher, now: () => NOW });
