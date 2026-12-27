@@ -6,7 +6,7 @@ React Router shares one navigation and footer across public pages. Vite builds t
 
 ## Development
 
-Use Node.js 22.22.2+ or 24.15+ and npm. From a fresh checkout:
+Use the Node.js version pinned in `.node-version` for Workers Builds and npm. From a fresh checkout:
 
 ```sh
 npm ci
@@ -45,13 +45,15 @@ Success means Cloudflare accepted the email, not that it reached the inbox. On f
 
 ChMeetings has no atomic create-if-absent operation. After a complete lookup finds no match, the processor must redeem a single-use claim at the production Worker's `/api/contact/claim` endpoint. This callback carries only the opaque address-gate ID and a random per-attempt value, not contact fields or reusable credentials. The gate records a pending flag **before** allowing the create. Unused claims expire when the processor call ends or the gate restarts. A request lost before the claim, a failed lookup or a definite rejection can be retried.
 
-After an acknowledged or uncertain create (including a lost response after the claim), retries only look up the address until an exact match is visible. The flag survives restarts and does not expire with the rate limit. If the profile never appears, the visitor can use phone or email. Staff must reconcile the pending operation in ChMeetings before the form can succeed for that address. External writers can still race the original lookup.
+After an acknowledged or uncertain create (including a lost response after the claim), retries only look up the address until an exact match is visible. The flag survives restarts and does not expire with the rate limit. An uncertain initial attempt or failed lookup returns an error. If a manual retry completes a full lookup but still finds no match, the Worker sends the message with a private note asking ministry staff to check ChMeetings. Staff should check for delayed, archived or merged records and confirm the earlier write did not succeed before adding anyone manually. Only an exact match clears the pending flag. External writers can still race the original lookup.
 
 Local and Preview origins cannot submit to live services. Use the tests for the full contact flow. Do not use real visitor data, production credentials or remote bindings in tests.
 
 ## Events
 
-`GET /api/events` shows public events for the next six months. The API and the page use the church's local day (`America/Chicago`), even when a visitor is in a different time zone. The list skips weekly services and displays the next occurrence of other recurring events. D1 caches the public list for 15 minutes and supplies the last good result if ChMeetings is unavailable.
+`GET /api/events` shows public events for the next six months. The API and the page use the church's local day (`America/Chicago`), even when a visitor is in a different time zone. The list skips weekly services and displays the next occurrence of other recurring events. To bound upstream requests, a refresh reads up to five pages of 100 events and checks up to 20 eligible recurring series. If either limit is exceeded or paging is inconsistent, it rejects the refresh instead of caching a partial calendar.
+
+D1 caches the list for 15 minutes. On refresh failure, the Worker can serve a non-cacheable copy up to one hour old. After that it returns 503. The visible page checks every five minutes and hides old cards if the server reports the calendar unavailable. To invalidate a snapshot after changing an event's visibility, remove just that row in the affected D1 database: `DELETE FROM api_cache WHERE key = 'chmeetings:public-events:v1';`. Previously fetched pages and browser caches can take up to five minutes to refresh.
 
 For local Events development, put a dedicated read-only Events key named `CHMEETINGS_API_KEY` in the ignored `.dev.vars` file, then run `npx wrangler d1 migrations apply kqdm --local` and `npm run dev:all`. Without a key or cached result the API reports that events are unavailable. Never use a `VITE_` prefix for a secret.
 
@@ -66,4 +68,10 @@ Use the platform secret stores, not the repository, browser bundle, shell argume
 3. Set the Worker's Events-only `CHMEETINGS_API_KEY`. Apply the Events cache migration to the intended production and Preview D1 databases separately. Do not rewrite applied contact migrations or expose historical submissions. The current contact flow does not use those tables.
 4. Verify the `notify.kqdm.org` sending domain, ministry inbox and restricted `EMAIL` binding. The `kqdm` Worker uses SQLite-backed `ContactGate` objects. `public/_headers` restricts browser API calls to the same origin.
 
-Workers Builds serves the site as a single-page app. Non-production branches use `wrangler preview` with a separate D1 cache. Treat Preview URLs as public unless access controls are configured. Never give Previews the contact token, gate key, People key or a mail binding. Use a separate read-only Events key if a Preview needs event data.
+### Worker Previews
+
+After `npm ci`, `npm run deploy:preview` builds `dist/` before publishing the current branch with the locked Wrangler CLI. For a local packaging check without publishing, use `npm run build` then `npx wrangler deploy --dry-run`. The dry run checks the production package, not a hosted Preview's bindings.
+
+[Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/) stores its commands separately from `wrangler.jsonc`. Configure the build command as `npm run build` and the non-production command as `npx wrangler preview --ignore-base-config`. Do not skip the build: the Preview uploads static assets from `dist/`.
+
+Treat Preview URLs as public unless access controls are configured. The Preview uses the separate `kqdm-preview` D1 cache. Before publishing, inspect both **Previews Base** and the branch's latest deployment in Cloudflare. `--ignore-base-config` skips Base on creation, but [existing Preview secrets persist](https://developers.cloudflare.com/workers/previews/configuration/#secrets). Stop if either has production credentials, the contact token, gate key, People key or a mail binding. Only a separate, read-only Events key is appropriate for Preview data.
