@@ -48,6 +48,21 @@ describe("EventsSection", () => {
     expect(screen.getByRole("status")).toHaveTextContent("1 upcoming event");
   });
 
+  it("turns web addresses in a description into links that open in a new tab, without rendering HTML", async () => {
+    const description = "Register at https://example.org/register. Details (https://example.org/info) or javascript:alert(1) <b>bold</b>";
+    renderWithResponse(() => Response.json({ events: [{ ...event, description }], updatedAt: "now" }));
+    const card = (await screen.findByRole("heading", { name: "Revival Night" })).closest("li") as HTMLElement;
+    const links = within(card).getAllByRole("link");
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(["https://example.org/register", "https://example.org/info"]);
+    expect(links[0]).toHaveAccessibleName("https://example.org/register (opens in a new tab)");
+    for (const link of links) {
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    }
+    expect(card.querySelector("b")).toBeNull();
+    expect(within(card).getByText(/Register at/)).toHaveTextContent("Register at https://example.org/register. Details (https://example.org/info) or javascript:alert(1) <b>bold</b>");
+  });
+
   it("invites visitors to check back when there are no events", async () => {
     renderWithResponse(() => Response.json({ events: [], updatedAt: "now" }));
 

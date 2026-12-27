@@ -378,7 +378,9 @@ test("long titles, locations and registration URLs fit the calendar at 320 CSS p
   await page.setViewportSize({ width: 320, height: 640 });
   await page.route("**/api/events", (route) => route.fulfill({ json: { events: [event] } }));
   await page.goto("/events");
-  await expect(page.getByText(event.description)).toBeVisible();
+  const link = page.locator(`a[href="${event.description}"]`);
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute("target", "_blank");
   await page.evaluate(() => document.fonts.ready);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await checkAccessibility(page);

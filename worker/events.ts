@@ -143,19 +143,41 @@ function decodeEntities(text: string): string {
 
 function truncate(text: string, max: number): string {
   if (text.length <= max) return text;
-  const cut = text.slice(0, max - 1);
-  const lastSpace = cut.lastIndexOf(" ");
-  return `${(lastSpace > max / 2 ? cut.slice(0, lastSpace) : cut).trimEnd()}\u2026`;
+  let cut = text.slice(0, max - 1);
+  const lastSpace = cut.search(/\s\S*$/);
+  // Never leave half a link: break at a space, or drop a link cut off without one.
+  if (lastSpace > max / 2) cut = cut.slice(0, lastSpace);
+  else cut = cut.replace(/https?:\/\/\S*$/, "");
+  return `${cut.trimEnd()}\u2026`;
 }
 
-// ChMeetings descriptions are editor HTML. The site renders them as plain text, never as markup.
+const LINK = /<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>([\s\S]*?)<\/a\s*>/gi;
+
+// ChMeetings descriptions are editor HTML. The site renders them as plain text, never as markup. Links keep their
+// web address as text (only http and https), which the page turns into a link.
 export function htmlToText(html: string): string {
+  const links: string[] = [];
   const text = html
+    .replace(/\uE000/g, "")
     .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
+    .replace(LINK, (_, double?: string, single?: string, bare?: string, inner = "") => {
+      const label = inner.replace(/<[^>]*>/g, "");
+      let url: URL;
+      try {
+        url = new URL(decodeEntities(double ?? single ?? bare ?? "").trim());
+      } catch {
+        return label;
+      }
+      if (url.protocol !== "http:" && url.protocol !== "https:") return label;
+      const placeholder = `\uE000${links.push(url.href) - 1}\uE000`;
+      const shown = decodeEntities(label).trim();
+      return !shown || shown === url.href || `${shown}/` === url.href ? ` ${placeholder} ` : `${label} (${placeholder})`;
+    })
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/(p|div|li|h[1-6]|blockquote)\s*>/gi, "\n")
     .replace(/<[^>]*>/g, "");
   return decodeEntities(text)
+    .replace(/\uE000(\d+)\uE000/g, (_, index: string) => links[Number(index)])
     .replace(/[^\S\n]+/g, " ")
     .replace(/ ?\n ?/g, "\n")
     .replace(/\n{3,}/g, "\n\n")

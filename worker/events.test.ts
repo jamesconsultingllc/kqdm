@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { describeRecurrence, handleEvents, refreshPublicEvents, safeImageUrl, type EventsDeps, type EventsEnv } from "./events";
+import { describeRecurrence, handleEvents, htmlToText, refreshPublicEvents, safeImageUrl, type EventsDeps, type EventsEnv } from "./events";
 
 // 9 PM on Dec 27 in Arlington, Texas, which is already Dec 28 in UTC.
 const NOW = new Date("2026-12-28T03:00:00Z");
@@ -307,6 +307,22 @@ describe("GET /api/events", () => {
     const response = await serve(get("POST"), envWith(new FakeDb()), { fetcher: chmeetings(), now: () => NOW });
     expect(response.status).toBe(405);
     expect(response.headers.get("Allow")).toBe("GET, HEAD");
+  });
+});
+
+describe("htmlToText", () => {
+  it("keeps web links as their addresses, drops other link schemes and never cuts an address in half", async () => {
+    expect(htmlToText('<p>Sign up: <a href="https://example.org/register?a=1&amp;b=2" target="_blank">Register <b>here</b></a></p>'))
+      .toBe("Sign up: Register here (https://example.org/register?a=1&b=2)");
+    expect(htmlToText("<a href='https://example.org'>https://example.org</a> &lt;b&gt;")).toBe("https://example.org/ <b>");
+    expect(htmlToText('<a href="javascript:alert(1)">Click</a> <a href="mailto:x@example.org">Email</a>')).toBe("Click Email");
+    const description = `<p>${"Join us. ".repeat(40)}<a href="https://example.org/${"r".repeat(400)}">Register</a></p>`;
+    const event = { ...upstreamEvents[0], description };
+    const response = await serve(get(), envWith(new FakeDb()), { fetcher: async () => json({ data: [event] }), now: () => NOW });
+    const { events: [{ description: text }] } = await response.json() as { events: { description: string }[] };
+    expect(text.length).toBeLessThanOrEqual(600);
+    expect(text).toMatch(/…$/);
+    expect(text).not.toMatch(/https?:\/\/\S*…$/);
   });
 });
 

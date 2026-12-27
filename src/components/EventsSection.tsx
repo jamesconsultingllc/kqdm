@@ -10,6 +10,46 @@ const contactLink = (
   </Link>
 );
 
+const WEB_ADDRESS = /https?:\/\/[^\s<>"]+/g;
+
+// Leaves sentence punctuation, and a closing parenthesis that wraps the address, outside the link.
+function trimAddress(address: string): string {
+  let href = address;
+  while (/[.,;:!?'"]$/.test(href) || (href.endsWith(")") && href.split("(").length < href.split(")").length)) {
+    href = href.slice(0, -1);
+  }
+  return href;
+}
+
+function webUrl(href: string): URL | null {
+  try {
+    const url = new URL(href);
+    return url.protocol === "http:" || url.protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+// Descriptions are plain text from the Worker. Web addresses become links; nothing is rendered as HTML.
+const DescriptionText = ({ text }: { text: string }) => {
+  const parts: ReactNode[] = [];
+  let last = 0;
+  for (const match of text.matchAll(WEB_ADDRESS)) {
+    const href = trimAddress(match[0]);
+    const url = webUrl(href);
+    if (!url) continue;
+    parts.push(text.slice(last, match.index), (
+      <a key={match.index} href={url.href} target="_blank" rel="noopener noreferrer" aria-label={`${href} (opens in a new tab)`}
+        className="text-foreground underline underline-offset-4 hover:text-secondary">
+        {href}
+      </a>
+    ));
+    last = match.index + href.length;
+  }
+  parts.push(text.slice(last));
+  return <>{parts}</>;
+};
+
 const EventCard = ({ event }: { event: PublicEvent }) => {
   const { month, day } = eventDateParts(event.date);
   return (
@@ -48,7 +88,11 @@ const EventCard = ({ event }: { event: PublicEvent }) => {
             </p>
           )}
         </div>
-        {event.description && <p className="mt-5 max-w-prose font-body text-foreground/80 leading-relaxed whitespace-pre-line">{event.description}</p>}
+        {event.description && (
+          <p className="mt-5 max-w-prose font-body text-foreground/80 leading-relaxed whitespace-pre-line">
+            <DescriptionText text={event.description} />
+          </p>
+        )}
       </div>
     </li>
   );
