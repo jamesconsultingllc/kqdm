@@ -1,4 +1,5 @@
 import { Gift } from "lucide-react";
+import { Link } from "react-router-dom";
 
 const GiveSection = () => {
   return (
@@ -8,19 +9,17 @@ const GiveSection = () => {
           <Gift className="text-secondary" size={24} />
         </div>
         <h2 className="section-heading mb-5">
-          Give <em>Online.</em>
+          Your Generosity <em>Changes Lives.</em>
         </h2>
         <p className="font-body text-muted-foreground text-lg mb-8 max-w-xl mx-auto">
-          Giving online is safe and easy. Thank you for your generosity in supporting the work of the Kingdom!
+          Give online, in person, or by mail. Thank you for your generosity in supporting the work of the Kingdom!
         </p>
-        <a
-          href="https://www.zeffy.com/en-US/fundraising/donate-to-make-a-difference-10788"
-          target="_blank"
-          rel="noopener noreferrer"
+        <Link
+          to="/give"
           className="button-primary"
         >
-          Give now
-        </a>
+          Explore ways to give
+        </Link>
       </div>
     </section>
   );
