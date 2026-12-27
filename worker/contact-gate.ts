@@ -7,9 +7,10 @@ const PROCESSOR = "https://c--18acae71-c7d5-4590-98a8-64f39f2bee71-prod.lovable.
 const WINDOW_MS = 60_000;
 const MAX_ATTEMPTS = 5;
 const PENDING = "pendingProfile";
+type ProfileResult = "confirmed" | "pending" | "failed";
 
 export class ContactGate extends DurableObject<Env> {
-  private inFlight?: Promise<boolean>;
+  private inFlight?: Promise<ProfileResult>;
   private createClaim?: string;
 
   // The admission read, decision and write are synchronous.
@@ -36,7 +37,7 @@ export class ContactGate extends DurableObject<Env> {
   }
 
   // Overlapping submissions for the same email share only the lookup/create, never the email send.
-  async ensurePerson(identity: ContactIdentity): Promise<boolean> {
+  async resolvePerson(identity: ContactIdentity): Promise<ProfileResult> {
     this.inFlight ??= this.processProfile(identity).finally(() => {
       this.createClaim = undefined;
       this.inFlight = undefined;
@@ -55,7 +56,7 @@ export class ContactGate extends DurableObject<Env> {
     return true;
   }
 
-  private async processProfile(identity: ContactIdentity): Promise<boolean> {
+  private async processProfile(identity: ContactIdentity): Promise<ProfileResult> {
     const { kv } = this.ctx.storage;
     const lookupOnly = kv.get<boolean>(PENDING) === true;
     const headers = new Headers({ Authorization: `Bearer ${this.env.CONTACT_PROCESSOR_TOKEN}`, "Content-Type": "application/json" });
@@ -74,10 +75,16 @@ export class ContactGate extends DurableObject<Env> {
       console.error("Contact processor response unavailable.");
       return null;
     });
-    if (!response) return false;
+    if (!response) return "failed";
     const write = response.headers.get(PROFILE_WRITE_HEADER);
-    if (write === "none" && (!lookupOnly || response.status === 204)) kv.delete(PENDING);
-    return response.status === 204 && (write === "none" || (!lookupOnly && write === "created" && kv.get(PENDING) === true));
+    // A completed retry lookup can release the message to staff, but never authorize another create.
+    if (lookupOnly && response.status === 404 && write === "none") return "pending";
+    if (write === "none") {
+      if (!lookupOnly || response.status === 204) kv.delete(PENDING);
+      return response.status === 204 ? "confirmed" : "failed";
+    }
+    return response.status === 204 && !lookupOnly && write === "created" && kv.get(PENDING) === true
+      ? "confirmed" : "failed";
   }
 }
 

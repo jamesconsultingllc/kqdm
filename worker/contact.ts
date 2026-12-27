@@ -10,13 +10,16 @@ async function gateName(key: CryptoKey, value: string): Promise<string> {
   return btoa(String.fromCharCode(...new Uint8Array(digest)));
 }
 
-function ownerMessage({ firstName, lastName, email, phone, interests, message }: ContactInput): EmailMessageBuilder {
+function ownerMessage({ firstName, lastName, email, phone, interests, message }: ContactInput, pending: boolean): EmailMessageBuilder {
+  const notice = pending
+    ? "ChMeetings profile not confirmed. Check for a delayed or archived record before adding this person manually.\n\n"
+    : "";
   return {
     from: { name: "KQDM Website", email: "website@notify.kqdm.org" },
     to: "info@kqdm.org",
     subject: "New ministry contact message",
     replyTo: email,
-    text: `Name: ${firstName} ${lastName}\nEmail: ${email}\nPhone: ${phone || "Not provided"}\nInterested In: ${interests.join(", ")}\n\n${message}`,
+    text: `${notice}Name: ${firstName} ${lastName}\nEmail: ${email}\nPhone: ${phone || "Not provided"}\nInterested In: ${interests.join(", ")}\n\n${message}`,
   };
 }
 
@@ -50,12 +53,13 @@ export async function handleContact(request: Request, env: ContactEnv): Promise<
       return errorResponse(request, 429, "Please try again in a minute.", { "Retry-After": "60" });
     }
     stage = "profile";
-    if (!await person.ensurePerson({ firstName, lastName, email, phone })) {
+    const profile = await person.resolvePerson({ firstName, lastName, email, phone });
+    if (profile !== "confirmed" && profile !== "pending") {
       console.error("Contact processor did not confirm success.");
       return unavailable();
     }
     stage = "email";
-    const result = await env.EMAIL.send(ownerMessage(input.data));
+    const result = await env.EMAIL.send(ownerMessage(input.data, profile === "pending"));
     if (!result?.messageId?.trim()) {
       console.error("Contact email was not acknowledged.");
       return unavailable();

@@ -114,16 +114,14 @@ describe("POST /api/contact", () => {
     const { people, send, submit } = withPrivateProcessor();
     people.mockImplementationOnce(async () => page([]))
       .mockImplementationOnce(async () => new Response(null, { status: 201 }))
-      .mockImplementationOnce(async () => page([]))
       .mockImplementationOnce(async () => page([{ id: 1, email: identity.email }]));
     send.mockRejectedValueOnce(new Error("Mail temporarily unavailable"));
 
     expect((await submit(post())).status).toBe(503);
     expect(people.mock.calls.map(([, options]) => options.method)).toEqual(["GET", "POST"]);
-    expect((await submit(post())).status).toBe(503);
     expect(send).toHaveBeenCalledOnce();
     expect((await submit(post({ ...form, email: identity.email.toUpperCase() }))).status).toBe(200);
-    expect(people.mock.calls.map(([, options]) => options.method)).toEqual(["GET", "POST", "GET", "GET"]);
+    expect(people.mock.calls.map(([, options]) => options.method)).toEqual(["GET", "POST", "GET"]);
     expect(send).toHaveBeenCalledTimes(2);
   });
 
@@ -168,12 +166,42 @@ describe("POST /api/contact", () => {
 
     expect((await submit(post())).status).toBe(503);
     const retry = post({ ...form, email: " VISITOR@example.org " }, { "CF-Connecting-IP": "192.0.2.12" });
-    expect((await submit(retry)).status).toBe(503);
     expect(send).not.toHaveBeenCalled();
+    const result = await submit(retry);
+    expect(result.status).toBe(200);
+    expect(await result.json()).toEqual({ ok: true });
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      to: "info@kqdm.org", text: expect.stringContaining("ChMeetings profile not confirmed"),
+    }));
     visible = true;
     expect((await submit(post())).status).toBe(200);
     expect(people.mock.calls.map(([, options]) => options.method)).toEqual(["GET", "POST", "GET", "GET"]);
-    expect(send).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][0]).not.toMatchObject({ text: expect.stringContaining("ChMeetings profile not confirmed") });
+  });
+
+  it("can deliver a retry if the profile never appears, without allowing another write or skipping a lookup", async () => {
+    const { people, send, submit, claim } = withPrivateProcessor();
+    people.mockImplementationOnce(async () => page([]))
+      .mockRejectedValueOnce(new DOMException("Timed out", "TimeoutError"))
+      .mockRejectedValueOnce(new Error("Lookup failed"))
+      .mockImplementation(async () => page([]));
+    expect((await submit(post())).status).toBe(503);
+    await abortAllDurableObjects();
+    expect((await submit(post())).status).toBe(503);
+    expect(send).not.toHaveBeenCalled();
+    send.mockResolvedValueOnce({ messageId: "" });
+    expect((await submit(post())).status).toBe(503);
+    const delivered = await submit(post());
+    expect(delivered.status).toBe(200);
+    expect(await delivered.json()).toEqual({ ok: true });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][0]).toMatchObject({
+      text: expect.stringContaining("ChMeetings profile not confirmed"),
+      replyTo: identity.email,
+    });
+    expect(people.mock.calls.map(([, options]) => options.method)).toEqual(["GET", "POST", "GET", "GET", "GET"]);
+    expect(claim).toHaveBeenCalledOnce();
   });
 
   it("can still create after a failed lookup or a definite rejection of the write", async () => {
@@ -213,7 +241,7 @@ describe("ContactGate", () => {
       .mockImplementationOnce(async () => page([{ id: 1, email: identity.email }]));
     const gate = env.CONTACT_GATE.getByName("pending");
     await gate.admit();
-    expect(await gate.ensurePerson(identity)).toBe(false);
+    expect(await gate.resolvePerson(identity)).toBe("failed");
     // Simulate an abrupt restart, without draining the outstanding fetch timeout signals.
     await abortAllDurableObjects();
     const again = env.CONTACT_GATE.getByName("pending");
@@ -223,9 +251,9 @@ describe("ContactGate", () => {
     expect(await runDurableObjectAlarm(again)).toBe(true);
     const values = () => runInDurableObject(again, (_, state) => [...state.storage.kv.list()].map(([, value]) => value));
     expect(await values()).toEqual([true]);
-    expect(await again.ensurePerson(identity)).toBe(false);
-    expect(await again.ensurePerson(identity)).toBe(false);
-    expect(await again.ensurePerson(identity)).toBe(true);
+    expect(await again.resolvePerson(identity)).toBe("failed");
+    expect(await again.resolvePerson(identity)).toBe("pending");
+    expect(await again.resolvePerson(identity)).toBe("confirmed");
     expect(await values()).toEqual([]);
     expect(people.mock.calls.map(([, options]) => options.method)).toEqual(["GET", "POST", "GET", "GET", "GET"]);
   });
@@ -251,14 +279,14 @@ describe("ContactGate", () => {
     let release!: (response: Response) => void;
     processor.mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
     const gate = env.CONTACT_GATE.getByName("same-person");
-    const first = gate.ensurePerson(identity);
-    const second = gate.ensurePerson(identity);
+    const first = gate.resolvePerson(identity);
+    const second = gate.resolvePerson(identity);
     // RPCs on one stub arrive in order; keep the processor pending until both have arrived.
     await gate.admit();
     release(matched());
-    expect(await Promise.all([first, second])).toEqual([true, true]);
+    expect(await Promise.all([first, second])).toEqual(["confirmed", "confirmed"]);
     expect(processor).toHaveBeenCalledOnce();
-    expect(await gate.ensurePerson(identity)).toBe(true);
+    expect(await gate.resolvePerson(identity)).toBe("confirmed");
     expect(processor).toHaveBeenCalledTimes(2);
   });
 });
