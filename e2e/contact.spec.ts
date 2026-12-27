@@ -196,6 +196,17 @@ test("ministry contact links stay legible on hover and have room to click", asyn
   await checkLinkTargets(links);
 });
 
+test("the empty calendar has a usable contact link on a narrow screen", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.route("**/api/events", (route) => route.fulfill({ json: { events: [] } }));
+  await page.goto("/events");
+  const link = page.getByRole("main").getByRole("link", { name: "contact us" });
+  await link.hover();
+  await page.evaluate(() => document.fonts.ready);
+  await checkLinkTargets(link);
+  await checkAccessibility(page);
+});
+
 test("Give Online and the footer links use light keyboard outlines on dark backgrounds", async ({ page }) => {
   await page.goto("/give");
   const link = page.getByRole("link", { name: "Give Online" });

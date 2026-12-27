@@ -150,8 +150,10 @@ const Contact = () => {
                 </div>
                 <div hidden><label htmlFor="website">Leave this empty</label><input id="website" name="trap" tabIndex={-1} autoComplete="off" maxLength={200} readOnly={sending} /></div>
                 <span role="status" className="sr-only">{sending ? "Sending your message…" : status === "invalid" ? "Please correct the errors in the form." : ""}</span>
-                <div ref={actions} className="space-y-6 scroll-my-3">
-                  {status === "failed" && <p role="alert" className="text-destructive text-sm">We couldn’t confirm your message was received. Please try again or contact us by phone or email.</p>}
+                <div ref={actions} className="scroll-my-3">
+                  <p role="alert" className="text-destructive text-sm not-empty:mb-6">
+                    {status === "failed" ? "We couldn’t confirm your message was received. Please try again or contact us by phone or email." : null}
+                  </p>
                   <button type="submit" aria-disabled={sending} className="button-primary aria-disabled:cursor-wait">
                     {sending ? "Sending…" : "Send message"}<ArrowUpRight size={18} aria-hidden="true" />
                   </button>

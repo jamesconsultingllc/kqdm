@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Contact from "./Contact";
 
@@ -126,7 +126,7 @@ describe("Contact", () => {
     submit.focus();
     fireEvent.click(submit);
     message.focus();
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await screen.findByText(/Please try again/);
     expect(message).toHaveFocus();
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
@@ -143,10 +143,12 @@ describe("Contact", () => {
     const { post, first, last, email, phone, interest, message, submit } = fillContact();
     fireEvent.change(phone, { target: { value: "+1 555 0100" } });
     post.mockImplementationOnce(response).mockResolvedValueOnce(Response.json({ ok: true }));
+    const alert = screen.getByRole("alert");
+    expect(alert).toBeEmptyDOMElement();
     submit.focus();
     fireEvent.click(submit);
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent(/Please try again/);
+    await waitFor(() => expect(alert).toHaveTextContent(/Please try again/));
+    expect(screen.getByRole("alert")).toBe(alert);
     expect(alert).not.toHaveTextContent("private detail");
     expect(post).toHaveBeenCalledTimes(1);
     expect(first).toHaveValue(" Ana ");

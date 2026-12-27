@@ -5,7 +5,7 @@ import { Calendar, MapPin, Repeat } from "lucide-react";
 import { churchToday, eventDateParts, fetchPublicEvents, formatEventDate, type PublicEvent } from "@/lib/public-events";
 
 const contactLink = (
-  <Link to="/contact" className="text-foreground underline underline-offset-4 hover:text-secondary">
+  <Link to="/contact" className="inline-block min-h-6 text-foreground underline underline-offset-4 hover:text-secondary">
     contact us
   </Link>
 );
