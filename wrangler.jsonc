@@ -97,12 +97,13 @@
       }
     ]
   },
-  // Production is served at https://kqdm.<account>.workers.dev until kqdm.org is routed to this Worker.
+  // Production is served at https://www.kqdm.org. A zone redirect rule sends kqdm.org there (301, path and query kept).
   "workers_dev": true,
   // Serve each preview at https://<branch>-kqdm.<account>.workers.dev
   "preview_urls": true,
-  // Preview-only custom domain: each Preview is also served at https://<branch>.previews.kqdm.org
+  // Production custom domain, plus a Preview-only one: each Preview is also served at https://<branch>.previews.kqdm.org
   "routes": [
+    { "pattern": "www.kqdm.org", "custom_domain": true },
     { "pattern": "previews.kqdm.org", "custom_domain": true, "previews_enabled": true, "enabled": false }
   ]
 }
