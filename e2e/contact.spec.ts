@@ -18,6 +18,13 @@ async function checkLinkTargets(links: Locator) {
   }
 }
 
+async function checkUnobscured(target: Locator) {
+  await expect.poll(() => target.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  })).toBe(true);
+}
+
 test.use({ reducedMotion: "reduce" });
 
 test("keyboard users can correct, retry and reset a contact message", async ({ page }) => {
@@ -99,9 +106,15 @@ test("the mobile menu keeps its last link reachable and uncovers the next focuse
   const nav = page.getByRole("navigation");
   const toggle = nav.getByRole("button");
   await toggle.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-controls", "mobile-navigation");
+  await expect(page.locator("#mobile-navigation")).toBeVisible();
   await nav.getByRole("link", { name: "Home" }).press("Escape");
   await expect(toggle).toBeFocused();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(await toggle.evaluate((button) => {
+    const panel = button.getAttribute("aria-controls");
+    return !panel || !!document.getElementById(panel);
+  })).toBe(true);
   await page.keyboard.press("Enter");
   await nav.getByRole("link", { name: "Contact Us" }).press("Tab");
   const give = nav.getByRole("link", { name: "Give", exact: true });
@@ -112,10 +125,7 @@ test("the mobile menu keeps its last link reachable and uncovers the next focuse
   const phone = page.locator('main a[href^="tel:"]');
   await expect(phone).toBeFocused();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect.poll(() => phone.evaluate((link) => {
-    const { x, y, width, height } = link.getBoundingClientRect();
-    return link.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-  })).toBe(true);
+  await checkUnobscured(phone);
 });
 
 test("mobile keyboard navigation focuses the destination before its first link", async ({ page }) => {
@@ -132,10 +142,38 @@ test("mobile keyboard navigation focuses the destination before its first link",
   await expect(heading).toBeFocused();
   await expect(heading).toBeInViewport({ ratio: 1 });
   await expect(heading).toHaveCSS("outline-style", "solid");
-  expect(await heading.evaluate((element) => {
-    const { x, y, width, height } = element.getBoundingClientRect();
-    return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-  })).toBe(true);
+  await checkUnobscured(heading);
+  await page.keyboard.press("Tab");
+  await expect(page.locator('main a[href^="tel:"]')).toBeFocused();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/give$/);
+  const give = page.getByRole("heading", { level: 1, name: /Generosity/ });
+  await expect(give).toBeFocused();
+  await expect(give).toBeInViewport({ ratio: 1 });
+  await checkUnobscured(give);
+  await expect(page).toHaveTitle(/Give.*Kings & Queens/);
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Give Online" })).toBeFocused();
+
+  await page.goForward();
+  await expect(page).toHaveURL(/\/contact$/);
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  await checkUnobscured(heading);
+  await expect(page).toHaveTitle(/Contact Us.*Kings & Queens/);
+});
+
+test("the first Tab offers a visible shortcut past the shared navigation", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/contact");
+  const skip = page.getByRole("link", { name: /Skip to (main )?content/i });
+  await page.getByRole("heading", { level: 1 }).waitFor();
+  await page.keyboard.press("Tab");
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeInViewport({ ratio: 1 });
+  await checkUnobscured(skip);
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
   await expect(page.locator('main a[href^="tel:"]')).toBeFocused();
 });
