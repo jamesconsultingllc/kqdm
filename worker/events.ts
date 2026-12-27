@@ -234,9 +234,12 @@ function nextOccurrence(event: ChmEvent, occurrence: ChmOccurrence): PublicEvent
   const [startDate, startClock] = occurrence.start.split("T");
   const date = validDate(startDate);
   if (!date) return null;
+  const [finishDate, finishClock] = (occurrence.end ?? "").split("T");
+  const finish = validDate(finishDate);
+  const endDate = finish && finish >= date ? finish : shiftDate(date, { days: durationDays(event) });
   const startTime = event.schedule?.all_day ? null : validTime(startClock);
-  const endTime = startTime ? validTime((occurrence.end ?? "").split("T")[1]) : null;
-  return toPublicEvent(event, { date, endDate: shiftDate(date, { days: durationDays(event) }), startTime, endTime }, occurrence);
+  const endTime = startTime && finish === endDate ? validTime(finishClock) : null;
+  return toPublicEvent(event, { date, endDate, startTime, endTime }, occurrence);
 }
 
 const sortKey = (event: PublicEvent) => `${event.date}T${event.startTime ?? "00:00"}`;

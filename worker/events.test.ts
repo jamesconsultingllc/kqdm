@@ -189,6 +189,24 @@ describe("GET /api/events", () => {
     });
   });
 
+  it("uses an occurrence's own end date for overnight events and falls back to its schedule when absent", async () => {
+    const fetcher = async (url: string) => {
+      if (url.includes("/7/occurrences")) return json({ data: [{ start: "2026-12-26T23:00:00", end: "2026-12-27T01:30:00" }] });
+      if (url.includes("/8/occurrences")) return json({ data: [{ start: "2026-12-27", end: null }] });
+      return json({ data: [
+        { ...upstreamEvents[6], schedule: { all_day: false } },
+        { ...upstreamEvents[6], id: 8, schedule: { all_day: true, duration_days: 2 } },
+      ] });
+    };
+    const response = await handleEvents(get(), envWith(new FakeDb()), { fetcher, now: () => NOW });
+    expect(await response.json()).toMatchObject({
+      events: [
+        { date: "2026-12-26", endDate: "2026-12-27", startTime: "23:00", endTime: "01:30" },
+        { date: "2026-12-27", endDate: "2026-12-29", startTime: null, endTime: null },
+      ],
+    });
+  });
+
   it("does not call ChMeetings when the API key is missing", async () => {
     const fetcher = chmeetings();
     const response = await handleEvents(get(), { DB: new FakeDb() as unknown as D1Database }, { fetcher, now: () => NOW });
