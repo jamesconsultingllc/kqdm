@@ -25,7 +25,7 @@ const ValuesSection = () => {
         <div className="grid md:grid-cols-2 gap-6 md:gap-20 items-end mb-14">
           <div>
           <p className="eyebrow mb-5">Our Mission and Core Values</p>
-          <h2 className="section-heading">
+          <h2 tabIndex={-1} className="section-heading scroll-my-2">
             Guiding Principles<br /><em>for Every Life.</em>
           </h2>
           </div>

@@ -224,3 +224,37 @@ test("Give Online and the footer links use light keyboard outlines on dark backg
   await expect(firstLink).toHaveCSS("outline-color", await footer.evaluate((node) => getComputedStyle(node).color));
   await checkLinkTargets(page.getByRole("navigation").or(footer).getByRole("link"));
 });
+
+test("footer section links move keyboard focus to the content, even on repeat activation", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/give");
+  const footer = page.getByRole("contentinfo");
+  for (const [link, section] of [["Core Values", "#values"], ["Ministries", "#ministries"]]) {
+    for (let i = 0; i < 2; i++) {
+      await footer.getByRole("link", { name: link, exact: true }).press("Enter");
+      const heading = page.locator(section).getByRole("heading", { level: 2 });
+      await expect(heading).toBeFocused();
+      await expect(heading).toHaveCSS("outline-style", "solid");
+      await checkUnobscured(heading);
+      await page.keyboard.press("Tab");
+      const next = section === "#values" ? footer.getByRole("link", { name: "About Us" }) : page.locator("#ministries a").first();
+      await expect(next).toBeFocused();
+      await checkUnobscured(next);
+    }
+  }
+});
+
+test("long titles, locations and registration URLs fit the calendar at 320 CSS pixels", async ({ page }) => {
+  const event = {
+    id: "1", date: "2099-01-01", endDate: "2099-01-01", startTime: null, endTime: null, repeats: null, imageUrl: null,
+    title: "Community".repeat(10), location: { name: "Hall", address: "Park".repeat(30) },
+    description: `https://example.org/register/${"a".repeat(150)}`,
+  };
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.route("**/api/events", (route) => route.fulfill({ json: { events: [event] } }));
+  await page.goto("/events");
+  await expect(page.getByText(event.description)).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await checkAccessibility(page);
+});

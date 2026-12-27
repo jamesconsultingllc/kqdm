@@ -15,7 +15,7 @@ const MinistriesSection = () => {
       <div className="page-shell">
         <div className="mb-12">
           <p className="eyebrow mb-5">Connect, Grow, and Serve</p>
-          <h2 className="section-heading">
+          <h2 tabIndex={-1} className="section-heading scroll-my-2">
             Ministries <em>for All Ages.</em>
           </h2>
         </div>

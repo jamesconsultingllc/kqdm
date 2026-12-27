@@ -13,11 +13,24 @@ const legacySections: Record<string, string> = {
   "#give": "/give",
 };
 
-function focusHeading(main: HTMLElement | null) {
-  const heading = main?.querySelector("h1") ?? null;
+function focusHeading(heading: HTMLElement | null | undefined) {
   heading?.focus({ preventScroll: true });
   heading?.scrollIntoView({ block: "nearest", behavior: "instant" });
-  return heading;
+  return heading ?? null;
+}
+
+// A section's heading takes focus when it accepts it (tabIndex={-1}); otherwise the page heading does.
+function destinationHeading(main: HTMLElement | null, section: HTMLElement | null) {
+  const sectionHeading = section && main?.contains(section) ? section.querySelector<HTMLElement>("h1, h2, h3, h4, h5, h6") : null;
+  return sectionHeading?.hasAttribute("tabindex") ? sectionHeading : main?.querySelector("h1");
+}
+
+// A keyboard-followed (click detail 0) section link in the page or footer that the router will navigate itself.
+function keyboardSectionLink(event: MouseEvent) {
+  const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("main a[href], footer a[href]") : null;
+  const plainClick = event.button === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+  const sameTab = !link?.target || link.target === "_self";
+  return event.detail === 0 && plainClick && sameTab && link?.hash && link.origin === window.location.origin ? link : null;
 }
 
 const SiteLayout = () => {
@@ -32,8 +45,17 @@ const SiteLayout = () => {
     const remember = (event: FocusEvent) => {
       lastFocused.current = event.target instanceof Element ? event.target : null;
     };
+    // As with a native same-page link, keyboard users continue from the section they followed a link to.
+    const followSectionLink = (event: MouseEvent) => {
+      const link = keyboardSectionLink(event);
+      if (link) pendingFocus.current = link.pathname + link.hash;
+    };
     document.addEventListener("focusin", remember);
-    return () => document.removeEventListener("focusin", remember);
+    document.addEventListener("click", followSectionLink, true);
+    return () => {
+      document.removeEventListener("focusin", remember);
+      document.removeEventListener("click", followSectionLink, true);
+    };
   }, []);
 
   useEffect(() => {
@@ -58,28 +80,29 @@ const SiteLayout = () => {
   useEffect(() => {
     const destination = pendingFocus.current;
     pendingFocus.current = null;
-    if (hash) return;
+    const section = hash ? document.getElementById(hash.slice(1)) : null;
+    const heading = destinationHeading(main.current, section);
 
-    // Back/Forward replaces the page that held focus; land on the new heading rather than the document body.
-    const focusLost = !document.activeElement || document.activeElement === document.body;
-    const historyRemovedFocus = navigationType === NavigationType.Pop && focusLost && lastFocused.current?.isConnected === false;
-    if (destination !== pathname && !historyRemovedFocus) return;
+    // Back/Forward replaces the page that held focus. Right after this history change the browser restores the entry's
+    // scroll position and, for a section URL, clears focus, so land on the new heading on the next frame unless the
+    // visitor has focused something else by then.
+    const focusLost = () => !document.activeElement || document.activeElement === document.body;
+    if (navigationType === NavigationType.Pop && focusLost() && lastFocused.current?.isConnected === false) {
+      const frame = requestAnimationFrame(() => { if (focusLost()) focusHeading(heading); });
+      return () => cancelAnimationFrame(frame);
+    }
 
-    const heading = focusHeading(main.current);
-    if (!heading || !historyRemovedFocus) return;
-    // The browser restores the entry's saved scroll position right after this history change, which can hide the
-    // heading. Bring it back into view on the next frame, but only if the visitor hasn't moved focus.
-    const frame = requestAnimationFrame(() => {
-      if (document.activeElement === heading) heading.scrollIntoView({ block: "nearest", behavior: "instant" });
-    });
-    return () => cancelAnimationFrame(frame);
+    if (destination !== pathname + hash) return;
+    // Following the current section's link again returns to it, as a native same-page link does.
+    section?.scrollIntoView({ behavior: "instant" });
+    focusHeading(heading);
   }, [key, pathname, hash, navigationType]);
 
   return (
     <div className="min-h-screen">
       <a
         href="#main-content"
-        onClick={(event) => { if (focusHeading(main.current)) event.preventDefault(); }}
+        onClick={(event) => { if (focusHeading(main.current?.querySelector("h1"))) event.preventDefault(); }}
         className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-60 focus:rounded focus:bg-primary focus:px-4 focus:py-3 focus:text-sm focus:font-medium focus:text-primary-foreground"
       >
         Skip to main content
