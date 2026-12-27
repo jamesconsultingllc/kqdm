@@ -240,6 +240,15 @@ describe("GET /api/events", () => {
     }
   });
 
+  it("pauses later refreshes when the fetched calendar cannot be cached, but still serves it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const failing = { prepare: () => ({ bind: () => ({ first: async () => null, run: async () => { throw new Error("D1 unavailable"); } }) }) };
+    const env = { ...envWith(new FakeDb()), DB: failing as unknown as D1Database };
+    const result = await refreshPublicEvents(env, { fetcher: chmeetings(), now: () => NOW });
+    expect(result.retryAfterMs).toBe(60_000);
+    expect(JSON.parse(result.body ?? "")).toMatchObject({ events: [{ title: "20 Year Anniversary" }, { title: "Prayer Breakfast" }] });
+  });
+
   it("clamps the six-month window and keeps only events overlapping it", async () => {
     const db = new FakeDb();
     const fetcher = vi.fn(async (url: string) => json({ data: url.includes("/occurrences")

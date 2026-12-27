@@ -70,7 +70,8 @@ export type EventsEnv = {
 
 export type EventsDeps = { fetcher?: Fetcher; now?: () => Date; refresh?: () => Promise<string | null> };
 
-export type RefreshResult = { body: string } | { body: null; retryAfterMs: number };
+// retryAfterMs asks the shared refresh to pause before calling ChMeetings again.
+export type RefreshResult = { body: string; retryAfterMs?: number } | { body: null; retryAfterMs: number };
 
 const RETRY_AFTER_FAILURE_MS = 60_000;
 const MAX_RETRY_AFTER_MS = 15 * 60_000;
@@ -328,14 +329,16 @@ async function readCache(db: D1Database): Promise<CacheRow | null> {
   }
 }
 
-async function writeCache(db: D1Database, body: string, fetchedAt: number): Promise<void> {
+async function writeCache(db: D1Database, body: string, fetchedAt: number): Promise<boolean> {
   try {
     await db
       .prepare("INSERT INTO api_cache (key, body, fetched_at) VALUES (?1, ?2, ?3) ON CONFLICT (key) DO UPDATE SET body = excluded.body, fetched_at = excluded.fetched_at")
       .bind(CACHE_KEY, body, fetchedAt)
       .run();
+    return true;
   } catch (error) {
     console.error("Writing the events cache failed:", errorLabel(error));
+    return false;
   }
 }
 
@@ -357,8 +360,8 @@ export async function refreshPublicEvents(env: EventsEnv, deps: EventsDeps = {})
     const api = new ChMeetings(env.CHMEETINGS_API, env.CHMEETINGS_API_KEY, deps.fetcher);
     const events = await loadPublicEvents(api, churchToday(now));
     const body = JSON.stringify({ events, updatedAt: now.toISOString() } satisfies PublicEventsResponse);
-    await writeCache(env.DB, body, now.getTime());
-    return { body };
+    // Serve what was fetched, but without a cached copy the next callers would refresh again, so pause.
+    return await writeCache(env.DB, body, now.getTime()) ? { body } : { body, retryAfterMs: RETRY_AFTER_FAILURE_MS };
   } catch (error) {
     console.error("Refreshing events from ChMeetings failed:", errorLabel(error));
     const requested = error instanceof UpstreamError ? error.retryAfterMs ?? 0 : 0;
