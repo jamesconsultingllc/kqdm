@@ -75,11 +75,12 @@
     "enabled": true
   },
   // Used by `wrangler preview`, which Workers Builds runs for non-production branches.
-  // Only this branch's stable Preview URL can submit. Previews get secrets from Previews Base when created.
+  // Only Preview URLs under previews.kqdm.org can submit; the widget's kqdm.org entry covers its subdomains.
+  // Previews get secrets from Previews Base when created.
   "previews": {
     "vars": {
       "CHMEETINGS_API": "https://api.chmeetings.com/api/v1",
-      "TURNSTILE_HOSTNAMES": "feature-fix-cf-build-update-packages-kqdm.christine-james.workers.dev"
+      "TURNSTILE_HOSTNAMES": "*.previews.kqdm.org"
     },
     "durable_objects": {
       "bindings": [{ "name": "CONTACT_GATE", "class_name": "ContactGate" }, { "name": "EVENTS_REFRESH", "class_name": "EventsRefresh" }]
@@ -99,5 +100,9 @@
   // Production is served at https://kqdm.<account>.workers.dev until kqdm.org is routed to this Worker.
   "workers_dev": true,
   // Serve each preview at https://<branch>-kqdm.<account>.workers.dev
-  "preview_urls": true
+  "preview_urls": true,
+  // Preview-only custom domain: each Preview is also served at https://<branch>.previews.kqdm.org
+  "routes": [
+    { "pattern": "previews.kqdm.org", "custom_domain": true, "previews_enabled": true, "enabled": false }
+  ]
 }

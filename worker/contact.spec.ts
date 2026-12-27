@@ -118,6 +118,19 @@ describe("POST /api/contact", () => {
     },
   );
 
+  it("lets any single-label Preview under an approved wildcard submit, and nothing else", async () => {
+    const { verify, send } = services();
+    const config = { ...env, EMAIL: { send }, TURNSTILE_HOSTNAMES: "*.previews.kqdm.org" };
+    const submit = (site: string) => handleContact(post(form, { Origin: site }, site), config);
+    for (const site of ["https://previews.kqdm.org", "https://a.b.previews.kqdm.org", "https://evilpreviews.kqdm.org", "http://x.previews.kqdm.org"]) {
+      expect((await submit(site)).status, site).toBe(503);
+    }
+    expect(verify).not.toHaveBeenCalled();
+    verify.mockResolvedValueOnce(Response.json({ ...verified, hostname: "feature-x.previews.kqdm.org" }));
+    expect((await submit("https://feature-x.previews.kqdm.org")).status).toBe(200);
+    expect(send).toHaveBeenCalledOnce();
+  });
+
   it("requires Siteverify and email acceptance with Cloudflare test credentials, not just verification", async () => {
     const { verify, people, methods, send } = services();
     const site = "https://test.example.org";

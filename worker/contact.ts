@@ -45,6 +45,14 @@ async function verifyContact(token: unknown, secret: string, ip: string): Promis
   }
 }
 
+// "*.previews.example.org" approves exactly one label below it, which is how Preview URLs are named.
+function approvedHost(entry: string, hostname: string): boolean {
+  const host = entry.trim();
+  if (!host.startsWith("*.")) return host === hostname;
+  const suffix = host.slice(1);
+  return hostname.endsWith(suffix) && /^[a-z0-9-]+$/.test(hostname.slice(0, -suffix.length));
+}
+
 async function gateName(key: CryptoKey, value: string): Promise<string> {
   const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value));
   return btoa(String.fromCharCode(...new Uint8Array(digest)));
@@ -84,7 +92,7 @@ export async function handleContact(request: Request, env: ContactEnv): Promise<
   const ip = request.headers.get("CF-Connecting-IP");
   const recipient = recipientSchema.safeParse(env.CONTACT_SEND_TO);
   const hosts = env.TURNSTILE_HOSTNAMES?.trim();
-  const approved = hosts === "*" || (origin === `https://${hostname}` && hosts?.split(",").some((host) => host.trim() === hostname));
+  const approved = hosts === "*" || (origin === `https://${hostname}` && hosts?.split(",").some((host) => approvedHost(host, hostname)));
   const dummy = /^[123]x0{31}AA$/.test(env.TURNSTILE_SECRET);
   const invalid = [
     !approved && "TURNSTILE_HOSTNAMES",
