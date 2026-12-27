@@ -118,6 +118,28 @@ test("the mobile menu keeps its last link reachable and uncovers the next focuse
   })).toBe(true);
 });
 
+test("mobile keyboard navigation focuses the destination before its first link", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 550 });
+  await page.goto("/give");
+  const nav = page.getByRole("navigation");
+  const toggle = nav.getByRole("button");
+  await expect(page.getByRole("heading", { level: 1 })).not.toBeFocused();
+  await toggle.press("Enter");
+  await nav.getByRole("link", { name: "Contact Us" }).press("Enter");
+  await expect(page).toHaveURL(/\/contact$/);
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  const heading = page.getByRole("heading", { level: 1, name: /Contact Us/ });
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  await expect(heading).toHaveCSS("outline-style", "solid");
+  expect(await heading.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  })).toBe(true);
+  await page.keyboard.press("Tab");
+  await expect(page.locator('main a[href^="tel:"]')).toBeFocused();
+});
+
 test("the contact form reflows at 320 CSS pixels", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/contact");
