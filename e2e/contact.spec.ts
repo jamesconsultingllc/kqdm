@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
@@ -327,7 +328,30 @@ test("the donation form fits the page at 320 CSS pixels", async ({ page }) => {
   const box = (await form.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(320);
+  await page.evaluate(() => document.fonts.ready);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await checkAccessibility(page);
+});
+
+test("the production headers let the donation form load and take wallet payments", async ({ page }) => {
+  // The preview server ignores public/_headers, so apply the site-wide rule here.
+  const rule = readFileSync("public/_headers", "utf8").split(/^\/\*\r?\n/m)[1];
+  const headers = Object.fromEntries(
+    [...rule.matchAll(/^ {2}([\w-]+): (.+?)\r?$/gm)].map(([, name, value]) => [name.toLowerCase(), value]));
+  expect(headers).toHaveProperty("content-security-policy");
+  expect(headers).toHaveProperty("permissions-policy");
+  await stubDonationForm(page);
+  await page.route("**/give", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), ...headers } });
+  });
+  await page.goto("/give");
+  const form = page.locator('iframe[title="Donation form from Zeffy"]');
+  await form.scrollIntoViewIfNeeded();
+  const button = form.contentFrame().getByRole("button", { name: "Continue" });
+  await expect(button).toBeVisible();
+  expect(await button.evaluate(() =>
+    (document as Document & { featurePolicy: { allowsFeature(name: string): boolean } }).featurePolicy.allowsFeature("payment"))).toBe(true);
 });
 
 test("Give on Zeffy and the footer links use light keyboard outlines on dark backgrounds", async ({ page }) => {
