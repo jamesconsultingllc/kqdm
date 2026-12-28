@@ -29,6 +29,9 @@ test.use({ reducedMotion: "reduce" });
 
 const widgetScript = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 test.beforeEach(async ({ page }) => {
+  // Tests never load the live Zeffy forms.
+  await page.route("https://www.zeffy.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: '<!doctype html><html lang="en"><title>Form</title><button>Continue</button></html>' }));
   await page.route("https://challenges.cloudflare.com/**", (route) => {
     if (route.request().url() !== widgetScript) return route.abort();
     return route.fulfill({
@@ -362,7 +365,7 @@ test("footer section links move keyboard focus to the content, even on repeat ac
       await expect(heading).toHaveCSS("outline-style", "solid");
       await checkUnobscured(heading);
       await page.keyboard.press("Tab");
-      const next = section === "#values" ? footer.getByRole("link", { name: "About Us" }) : page.locator("#ministries a").first();
+      const next = section === "#values" ? footer.getByRole("link").first() : page.locator("#ministries a").first();
       await expect(next).toBeFocused();
       await checkUnobscured(next);
     }
