@@ -1,0 +1,31 @@
+KQDM EMAIL TEMPLATES: FIRST LIGHT
+
+Replace everything in [square brackets] before you send, and send yourself a test first.
+
+1. Put the pictures online
+   Email programs load pictures from the web. Upload the files in each "images" folder to your
+   website, or let your email service host them, then point each picture's src at that address.
+
+2. Send an email
+   Email service such as Mailchimp: import the HTML file with its images as a custom template.
+   ChMeetings: open the Email Designer, drag in an HTML element, paste the code, then choose
+   "Save this as template". Its merge tags work with BCC, not with TO.
+   Change [UNSUBSCRIBE LINK] to your service's own unsubscribe tag.
+
+3. Set up a signature
+   Put the two signature pictures online first and update their addresses in the file.
+   Open signature-full.html in a browser, select it all, copy it, and paste it into the
+   signature box in Gmail or Outlook. Then fill in the name, role, phone and email there.
+   After you paste, update the phone and email links too.
+   Use signature-short.html for replies.
+
+4. Edit in Canva
+   On a computer, drag a file from "For Canva" onto the Canva homepage. Canva opens it as an
+   editable design. It does not become a Canva Email design, so use it for looks and pictures.
+
+COLORS
+   Deep purple #3b0a52    Bright purple #5b1a7d    Gold #e8c36a    Pale lilac #f6effa
+   Font: Georgia. Phones without it show a similar serif font.
+
+EVENT EMAIL
+   event-anniversary.html is filled in for January 10. event-blank.html is for the next event.
