@@ -3,12 +3,14 @@
 # img-src allows the ChMeetings image CDN for event photos (see worker/events.ts).
 # style-src needs 'unsafe-inline': sonner and Radix overlays insert <style> tags at runtime.
 # Turnstile needs only the challenge script and frame. Siteverify runs on the Worker.
+# The Give page frames the Zeffy donation form, which needs the payment permission for Apple Pay and Google Pay.
+# payment must list self too: a page can only pass on a permission that it has itself.
 # Cloudflare Web Analytics (enabled on the kqdm.org zone) injects its beacon script, which reports to cloudflareinsights.com.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://cdne-chmeetings-content.azureedge.net; connect-src 'self' https://cloudflareinsights.com; manifest-src 'self'; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://cdne-chmeetings-content.azureedge.net; connect-src 'self' https://cloudflareinsights.com; manifest-src 'self'; frame-src https://challenges.cloudflare.com https://www.zeffy.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(self "https://www.zeffy.com"), usb=()
   Cross-Origin-Opener-Policy: same-origin
