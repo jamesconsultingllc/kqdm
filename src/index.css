@@ -3,6 +3,9 @@ layer(base);
 
 @import 'tailwindcss';
 
+/* Email templates are not part of the site, so do not scan them for classes. */
+@source not '../emails';
+
 @plugin 'tailwindcss-animate';
 
 @custom-variant dark (&:is(.dark *));
