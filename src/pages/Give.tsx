@@ -1,6 +1,10 @@
 import { ArrowUpRight, Globe, HandHeart, Mail } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 
+const ZEFFY_FORM_URL = "https://www.zeffy.com/en-US/fundraising/donate-to-make-a-difference-10788";
+// The /embed/ version of the same form. public/_headers must allow this origin in frame-src and payment.
+const ZEFFY_EMBED_URL = "https://www.zeffy.com/en-US/embed/donation-form/donate-to-make-a-difference-10788";
+
 const Give = () => (
   <>
     <PageHeader eyebrow="Give" title={<>Your Generosity <em>Changes Lives.</em></>} titleClassName="max-w-2xl">
@@ -16,16 +20,26 @@ const Give = () => (
       <div className="page-shell">
         <p className="eyebrow mb-4">Every gift makes a difference</p>
         <h2 id="giving-options" className="section-heading mb-10">Ways <em>to Give.</em></h2>
-        <div className="grid md:grid-cols-3 gap-6">
-          <article className="bg-primary text-primary-foreground rounded-lg p-8 md:p-10 flex flex-col items-start">
+        <article aria-labelledby="online-giving" className="grid lg:grid-cols-[2fr_3fr] rounded-lg overflow-hidden border border-border bg-card mb-6">
+          <div className="bg-primary text-primary-foreground p-8 md:p-10">
             <Globe size={28} className="text-accent mb-8" aria-hidden="true" />
-            <h3 className="font-display text-3xl mb-4">Online Giving</h3>
-            <p className="text-primary-foreground/80 leading-relaxed mb-8">Give anytime from anywhere.</p>
-            <a href="https://www.zeffy.com/en-US/fundraising/donate-to-make-a-difference-10788" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-3 bg-background text-primary rounded px-6 py-4 text-sm font-medium mt-auto focus-visible:outline-primary-foreground">
-              Give Online <ArrowUpRight size={18} aria-hidden="true" />
+            <h3 id="online-giving" className="font-display text-3xl mb-4">Online Giving</h3>
+            <p className="text-primary-foreground/80 leading-relaxed mb-4">Choose a one-time or monthly gift. Zeffy processes your payment securely and emails your receipt.</p>
+            <p className="text-primary-foreground/80 leading-relaxed mb-8">If the form doesn’t load, or you’d like more room, open it on Zeffy’s site.</p>
+            <a href={ZEFFY_FORM_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-3 bg-background text-primary rounded px-6 py-4 text-sm font-medium focus-visible:outline-primary-foreground">
+              Give on Zeffy <ArrowUpRight size={18} aria-hidden="true" />
             </a>
-            <p className="text-xs text-primary-foreground/70 mt-4">Opens Zeffy in a new tab.</p>
-          </article>
+            <p className="text-xs text-primary-foreground/70 mt-4">Opens in a new tab.</p>
+          </div>
+          <iframe
+            src={ZEFFY_EMBED_URL}
+            title="Donation form from Zeffy"
+            allow="payment"
+            loading="lazy"
+            className="block w-full h-[760px] border-0"
+          />
+        </article>
+        <div className="grid md:grid-cols-2 gap-6">
           <article className="bg-card border border-border rounded-lg p-8 md:p-10">
             <HandHeart size={28} className="text-secondary mb-8" aria-hidden="true" />
             <h3 className="font-display text-3xl mb-4">In-Person Giving</h3>

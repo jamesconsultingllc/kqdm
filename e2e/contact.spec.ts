@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
@@ -29,6 +30,9 @@ test.use({ reducedMotion: "reduce" });
 
 const widgetScript = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 test.beforeEach(async ({ page }) => {
+  // Tests never load the live Zeffy forms.
+  await page.route("https://www.zeffy.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: '<!doctype html><html lang="en"><title>Form</title><button>Continue</button></html>' }));
   await page.route("https://challenges.cloudflare.com/**", (route) => {
     if (route.request().url() !== widgetScript) return route.abort();
     return route.fulfill({
@@ -233,6 +237,7 @@ test("the mobile menu keeps its last link reachable and uncovers the next focuse
 
 test("mobile keyboard navigation focuses the destination before its first link", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 550 });
+  await stubDonationForm(page);
   await page.goto("/give");
   const nav = page.getByRole("navigation");
   const toggle = nav.getByRole("button");
@@ -257,7 +262,7 @@ test("mobile keyboard navigation focuses the destination before its first link",
   await checkUnobscured(give);
   await expect(page).toHaveTitle(/Give.*Kings & Queens/);
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("link", { name: "Give Online" })).toBeFocused();
+  await expect(page.getByRole("link", { name: "Give on Zeffy" })).toBeFocused();
 
   await page.goForward();
   await expect(page).toHaveURL(/\/contact$/);
@@ -311,16 +316,61 @@ test("the empty calendar has a usable contact link on a narrow screen", async ({
   await checkAccessibility(page);
 });
 
-test("Give Online and the footer links use light keyboard outlines on dark backgrounds", async ({ page }) => {
+// Tests never load the live donation form.
+const stubDonationForm = (page: Page) =>
+  page.route("https://www.zeffy.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: '<!doctype html><html lang="en"><title>Donate</title><button>Continue</button></html>' }));
+
+test("the donation form fits the page at 320 CSS pixels", async ({ page }) => {
+  await stubDonationForm(page);
+  await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/give");
-  const link = page.getByRole("link", { name: "Give Online" });
+  const form = page.locator('iframe[title="Donation form from Zeffy"]');
+  await form.scrollIntoViewIfNeeded();
+  await expect(form.contentFrame().getByRole("button", { name: "Continue" })).toBeVisible();
+  const box = (await form.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(320);
+  await page.evaluate(() => document.fonts.ready);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await checkAccessibility(page);
+});
+
+test("the production headers let the donation form load and take wallet payments", async ({ page }) => {
+  // The preview server ignores public/_headers, so apply the site-wide rule here.
+  const rule = readFileSync("public/_headers", "utf8").split(/^\/\*\r?\n/m)[1];
+  const headers = Object.fromEntries(
+    [...rule.matchAll(/^ {2}([\w-]+): (.+?)\r?$/gm)].map(([, name, value]) => [name.toLowerCase(), value]));
+  expect(headers).toHaveProperty("content-security-policy");
+  expect(headers).toHaveProperty("permissions-policy");
+  await stubDonationForm(page);
+  await page.route("**/give", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), ...headers } });
+  });
+  await page.goto("/give");
+  const form = page.locator('iframe[title="Donation form from Zeffy"]');
+  await form.scrollIntoViewIfNeeded();
+  const button = form.contentFrame().getByRole("button", { name: "Continue" });
+  await expect(button).toBeVisible();
+  expect(await button.evaluate(() =>
+    (document as Document & { featurePolicy: { allowsFeature(name: string): boolean } }).featurePolicy.allowsFeature("payment"))).toBe(true);
+});
+
+test("Give on Zeffy and the footer links use light keyboard outlines on dark backgrounds", async ({ page }) => {
+  await stubDonationForm(page);
+  await page.goto("/give");
+  const link = page.getByRole("link", { name: "Give on Zeffy" });
   await page.getByRole("navigation").getByRole("link", { name: "Give", exact: true }).press("Tab");
   await expect(link).toBeFocused();
   await expect(link).toHaveCSS("outline-style", "solid");
-  const card = page.getByRole("article").filter({ has: link });
-  await expect(link).toHaveCSS("outline-color", await card.evaluate((node) => getComputedStyle(node).color));
+  const panel = link.locator("..");
+  await expect(link).toHaveCSS("outline-color", await panel.evaluate((node) => getComputedStyle(node).color));
   await checkAccessibility(page);
 
+  // The donation form sits between the link and the footer, and the keyboard passes through it.
+  await page.keyboard.press("Tab");
+  await expect(page.frameLocator('iframe[title="Donation form from Zeffy"]').getByRole("button", { name: "Continue" })).toBeFocused();
   await page.keyboard.press("Tab");
   const footer = page.getByRole("contentinfo");
   const firstLink = footer.getByRole("link").first();
@@ -352,6 +402,7 @@ test("page links in the content and footer move keyboard focus to the new page h
 
 test("footer section links move keyboard focus to the content, even on repeat activation", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
+  await stubDonationForm(page);
   await page.goto("/give");
   const footer = page.getByRole("contentinfo");
   for (const [link, section] of [["Core Values", "#values"], ["Ministries", "#ministries"]]) {
@@ -362,7 +413,7 @@ test("footer section links move keyboard focus to the content, even on repeat ac
       await expect(heading).toHaveCSS("outline-style", "solid");
       await checkUnobscured(heading);
       await page.keyboard.press("Tab");
-      const next = section === "#values" ? footer.getByRole("link", { name: "About Us" }) : page.locator("#ministries a").first();
+      const next = section === "#values" ? footer.getByRole("link").first() : page.locator("#ministries a").first();
       await expect(next).toBeFocused();
       await checkUnobscured(next);
     }

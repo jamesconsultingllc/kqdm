@@ -1,10 +1,12 @@
 import iconUrl from "@/assets/kqdm-icon.svg";
 import { Link } from "react-router-dom";
+import NewsletterSignup from "@/components/NewsletterSignup";
 
 const Footer = () => {
   return (
     <footer className="bg-navy-dark text-primary-foreground py-16">
       <div className="page-shell">
+        <NewsletterSignup />
         <div className="grid md:grid-cols-3 gap-12 mb-12">
           <div>
             <div className="flex items-center gap-3 mb-4">
