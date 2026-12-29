@@ -36,6 +36,51 @@ test("the anniversary email and its web copy show the same event details", () =>
   expect(new URL(directions).searchParams.get("destination")).toBe("3901 W Arkansas Ln #107, Arlington, TX 76016");
 });
 
+const outlookTemplates = [
+  ["Internal email/internal-outlook", "Internal email/internal"],
+  ["External email/external-outlook", "External email/external"],
+  ["Event email/event-outlook", "Event email/event-blank"],
+];
+
+for (const [file, original] of outlookTemplates) {
+  test(`the Outlook template ${file} uses published pictures and hides no placeholders`, () => {
+    const template = readFileSync(`emails/satin-and-gold/${file}.html`, "utf8");
+    const pictures = [...template.matchAll(/src="([^"]+)"/g)].map(([, src]) => src);
+    expect(pictures).toHaveLength(2);
+    for (const src of pictures) {
+      expect(src).toMatch(/^https:\/\/www\.kqdm\.org\/images\//);
+      expect(existsSync(`public${new URL(src).pathname}`), src).toBe(true);
+    }
+    // Outlook does not show hidden text or link addresses while someone fills in the template.
+    expect(template).not.toContain("display:none");
+    expect(/<title>(.*)<\/title>/.exec(template)![1]).not.toContain("[");
+    for (const [, href] of template.matchAll(/href="([^"]*)"/g)) expect(href).toMatch(/^(https:|mailto:|tel:)[^[]+$/);
+
+    // Remove only the intended differences, then the rest must match the original exactly.
+    const body = (html: string) => /<body[^>]*>([\s\S]*)<\/body>/.exec(html)![1].trim();
+    const originalBody = body(readFileSync(`emails/satin-and-gold/${original}.html`, "utf8"))
+      .replace(/^<div style="display:none.*<\/div>\r?\n/, "")
+      .replace(/ class="[^"]*"/g, "")
+      .replaceAll('src="images/', 'src="https://www.kqdm.org/images/')
+      .replaceAll('href="[LINK]"', 'href="https://www.kqdm.org"')
+      .replace(/You are getting this email because .*?>Unsubscribe<\/a>/, "Prefer not to get these emails? Reply and let us know.");
+    expect(body(template).replace(/ width="600" height="\d+"/g, ' width="600"')).toBe(originalBody);
+  });
+}
+
+test("every email picture has its real proportions, because classic Outlook stretches one without a height", async ({ page }) => {
+  for (const file of ["Event email/event-anniversary-zeffy", ...outlookTemplates.map(([name]) => name)]) {
+    const html = readFileSync(`emails/satin-and-gold/${file}.html`, "utf8");
+    const pictures = [...html.matchAll(/<img src="([^"]+)" width="600" height="(\d+)"/g)];
+    expect(pictures, file).toHaveLength(2);
+    for (const [, src, height] of pictures) {
+      await page.goto(new URL(src).pathname);
+      const ratio = await page.evaluate(() => document.images[0].naturalHeight / document.images[0].naturalWidth);
+      expect(Math.abs(600 * ratio - Number(height)), src).toBeLessThan(1);
+    }
+  }
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   test(`the web copy of the anniversary email is accessible and fits at 320 CSS pixels in ${colorScheme} mode`, async ({ page }) => {
     // The preview server ignores public/_headers, so apply its policy here.
