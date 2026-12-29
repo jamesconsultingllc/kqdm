@@ -68,8 +68,33 @@ for (const [file, original] of outlookTemplates) {
   });
 }
 
+for (const [file] of outlookTemplates) {
+  const zeffyFile = file.replace("-outlook", "-zeffy");
+  test(`the Zeffy template ${zeffyFile} is ready to paste and says the same as the Outlook one`, () => {
+    const read = (name: string) => readFileSync(`emails/satin-and-gold/${name}.html`, "utf8");
+    const template = read(zeffyFile);
+    // Zeffy uses only what is inside <body>, with inline styling, and shows no hidden text while someone fills it in.
+    expect(template).toMatch(/^<table /);
+    expect(template).not.toMatch(/<(html|head|body|style|script)\b|\sclass=|display:none/);
+    for (const [table] of template.matchAll(/<table\b[^>]*>/g)) expect(table).toContain("border-collapse:");
+
+    // Make only the intended changes to the Outlook version, then the rest must match exactly.
+    // Zeffy adds its own unsubscribe link, and the whole button is the link, not only its words.
+    const outlookBody = /<body[^>]*>([\s\S]*)<\/body>/.exec(read(file))![1]
+      .replace(/<p [^>]*>Prefer not to get these emails\? Reply and let us know\.<\/p>/, "")
+      .replace(/;padding:([^;"]+)"><a href="([^"]*)" style="/g, ';mso-padding-alt:$1"><a href="$2" style="display:inline-block;padding:$1;')
+      .replace(/<table\b[^>]*>/g, (table) => {
+        if (table.includes("border-collapse")) return table;
+        return table.includes('style="')
+          ? table.replace('style="', 'style="border-collapse:collapse;')
+          : table.replace(">", ' style="border-collapse:collapse">');
+      });
+    expect(template.trim()).toBe(outlookBody.trim());
+  });
+}
+
 test("every email picture has its real proportions, because classic Outlook stretches one without a height", async ({ page }) => {
-  for (const file of ["Event email/event-anniversary-zeffy", ...outlookTemplates.map(([name]) => name)]) {
+  for (const file of ["Event email/event-anniversary-zeffy", ...outlookTemplates.flatMap(([name]) => [name, name.replace("-outlook", "-zeffy")])]) {
     const html = readFileSync(`emails/satin-and-gold/${file}.html`, "utf8");
     const pictures = [...html.matchAll(/<img src="([^"]+)" width="600" height="(\d+)"/g)];
     expect(pictures, file).toHaveLength(2);
