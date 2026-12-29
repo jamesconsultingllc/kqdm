@@ -68,8 +68,30 @@ for (const [file, original] of outlookTemplates) {
   });
 }
 
+for (const [file] of outlookTemplates) {
+  const zeffyFile = file.replace("-outlook", "-zeffy");
+  test(`the Zeffy template ${zeffyFile} is ready to paste and says the same as the Outlook one`, () => {
+    const read = (name: string) => readFileSync(`emails/satin-and-gold/${name}.html`, "utf8");
+    const template = read(zeffyFile);
+    // Zeffy uses only what is inside <body>, with inline styling, and shows no hidden text while someone fills it in.
+    expect(template).toMatch(/^<table /);
+    expect(template).not.toMatch(/<(html|head|body|style|script)\b|\sclass=|display:none/);
+    for (const [table] of template.matchAll(/<table\b[^>]*>/g)) expect(table).toContain("border-collapse:");
+
+    // Compare the words, links and pictures. Zeffy adds its own unsubscribe link.
+    const content = (html: string) => html
+      .replace(/^[\s\S]*<body[^>]*>|<\/body>[\s\S]*$/g, "")
+      .replace("Prefer not to get these emails? Reply and let us know.", "")
+      .replace(/<(?:a|img)\b[^>]*?((?:href|src)="[^"]*")[^>]*>/g, " $1 ")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    expect(content(template)).toBe(content(read(file)));
+  });
+}
+
 test("every email picture has its real proportions, because classic Outlook stretches one without a height", async ({ page }) => {
-  for (const file of ["Event email/event-anniversary-zeffy", ...outlookTemplates.map(([name]) => name)]) {
+  for (const file of ["Event email/event-anniversary-zeffy", ...outlookTemplates.flatMap(([name]) => [name, name.replace("-outlook", "-zeffy")])]) {
     const html = readFileSync(`emails/satin-and-gold/${file}.html`, "utf8");
     const pictures = [...html.matchAll(/<img src="([^"]+)" width="600" height="(\d+)"/g)];
     expect(pictures, file).toHaveLength(2);
