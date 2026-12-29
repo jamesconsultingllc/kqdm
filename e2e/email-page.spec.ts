@@ -78,15 +78,18 @@ for (const [file] of outlookTemplates) {
     expect(template).not.toMatch(/<(html|head|body|style|script)\b|\sclass=|display:none/);
     for (const [table] of template.matchAll(/<table\b[^>]*>/g)) expect(table).toContain("border-collapse:");
 
-    // Compare the words, links and pictures. Zeffy adds its own unsubscribe link.
-    const content = (html: string) => html
-      .replace(/^[\s\S]*<body[^>]*>|<\/body>[\s\S]*$/g, "")
-      .replace("Prefer not to get these emails? Reply and let us know.", "")
-      .replace(/<(?:a|img)\b[^>]*?((?:href|src)="[^"]*")[^>]*>/g, " $1 ")
-      .replace(/<[^>]*>/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-    expect(content(template)).toBe(content(read(file)));
+    // Make only the intended changes to the Outlook version, then the rest must match exactly.
+    // Zeffy adds its own unsubscribe link, and the whole button is the link, not only its words.
+    const outlookBody = /<body[^>]*>([\s\S]*)<\/body>/.exec(read(file))![1]
+      .replace(/<p [^>]*>Prefer not to get these emails\? Reply and let us know\.<\/p>/, "")
+      .replace(/;padding:([^;"]+)"><a href="([^"]*)" style="/g, ';mso-padding-alt:$1"><a href="$2" style="display:inline-block;padding:$1;')
+      .replace(/<table\b[^>]*>/g, (table) => {
+        if (table.includes("border-collapse")) return table;
+        return table.includes('style="')
+          ? table.replace('style="', 'style="border-collapse:collapse;')
+          : table.replace(">", ' style="border-collapse:collapse">');
+      });
+    expect(template.trim()).toBe(outlookBody.trim());
   });
 }
 
